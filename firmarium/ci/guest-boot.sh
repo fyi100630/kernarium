@@ -29,11 +29,11 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 		break
 	fi
 	if grep -q 'Android did not reach sys.boot_completed.' "$LOG" </dev/null; then
-		result=not-booted
+		result='not-booted'
 		break
 	fi
 	if ! kill -0 "$launcher" 2>/dev/null; then
-		result=launcher-exited
+		result='launcher-exited'
 		break
 	fi
 	sleep 10
