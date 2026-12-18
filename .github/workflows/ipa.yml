@@ -29,7 +29,13 @@ on:
     paths:
       - .github/workflows/ipa.yml
       - .github/actions/**
-      - firmarium/ci/**
+      - firmarium/ci/fetch-prebuilts.sh
+      - firmarium/ci/package-ipa.sh
+      - firmarium/ci/sideload.entitlements
+      - firmarium/ci/upstream-prebuilts.tsv
+      - firmarium/ci/upstream-release-tag.txt
+      - firmarium/ci/retry.sh
+      - firmarium/ci/dependency-prefix.sh
       - Andarium/**
       - GuestHost/**
       - Kernarium/**
