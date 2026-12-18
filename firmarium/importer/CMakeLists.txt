@@ -31,10 +31,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     if(NOT FIRMARIUM_IOS_IMPORTER_PREFIX)
         message(FATAL_ERROR "an iOS build needs FIRMARIUM_IOS_IMPORTER_PREFIX (dependencies/build-ios-importer.sh)")
     endif()
-    find_path(FIRMARIUM_LZMA_INCLUDE_DIR lzma.h PATHS "${FIRMARIUM_IOS_IMPORTER_PREFIX}/include" NO_DEFAULT_PATH REQUIRED)
-    find_library(FIRMARIUM_LZMA_LIBRARY liblzma.a PATHS "${FIRMARIUM_IOS_IMPORTER_PREFIX}/lib" NO_DEFAULT_PATH REQUIRED)
-    find_path(FIRMARIUM_ZSTD_INCLUDE_DIR zstd.h PATHS "${FIRMARIUM_IOS_IMPORTER_PREFIX}/include" NO_DEFAULT_PATH REQUIRED)
-    find_library(FIRMARIUM_ZSTD_LIBRARY libzstd.a PATHS "${FIRMARIUM_IOS_IMPORTER_PREFIX}/lib" NO_DEFAULT_PATH REQUIRED)
+    # The prefix is verified by its builder, so its files are named rather
+    # than searched for (an iOS find is re-rooted in the SDK).
+    set(FIRMARIUM_LZMA_INCLUDE_DIR "${FIRMARIUM_IOS_IMPORTER_PREFIX}/include")
+    set(FIRMARIUM_LZMA_LIBRARY "${FIRMARIUM_IOS_IMPORTER_PREFIX}/lib/liblzma.a")
+    set(FIRMARIUM_ZSTD_INCLUDE_DIR "${FIRMARIUM_IOS_IMPORTER_PREFIX}/include")
+    set(FIRMARIUM_ZSTD_LIBRARY "${FIRMARIUM_IOS_IMPORTER_PREFIX}/lib/libzstd.a")
+    foreach(_file IN ITEMS "${FIRMARIUM_LZMA_INCLUDE_DIR}/lzma.h" "${FIRMARIUM_LZMA_LIBRARY}"
+                           "${FIRMARIUM_ZSTD_INCLUDE_DIR}/zstd.h" "${FIRMARIUM_ZSTD_LIBRARY}")
+        if(NOT EXISTS "${_file}")
+            message(FATAL_ERROR "the iOS importer prefix lacks ${_file}")
+        endif()
+    endforeach()
     add_library(firmarium_lzma STATIC IMPORTED)
     set_target_properties(
         firmarium_lzma
