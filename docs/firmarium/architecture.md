@@ -56,9 +56,30 @@ The suggested path is `T` for a Treble arm64 system of API 36 or later (it
 runs on the Andarium vendor), `L` for every other ARM system, `unsupported`
 for a non-ARM one.
 
+## Path T release
+
+A Path T release is an Andarium release directory whose system disk takes
+`system`, and `system_ext` and `product` where the bundle has them, from a
+Guest Bundle, and keeps the base release's `init_boot`, `recovery`, `vendor`
+and `odm`. Its manifest says `acceptance: unsigned-proof`, so only a developer
+build stages it, on a fresh guest instance. An ext4 partition gets an ext4
+line after its EROFS line in `init_boot`'s first-stage fstab, and the release
+then carries no Magisk root files.
+
+Two implementations write the same bytes, which
+`firmarium/importer/tests/test_path_t.py` checks:
+`firmarium/tools/path-t-release.py` (build hosts, with
+`android/lineage-24/tools/ubd-disk.py`) and `firmarium::assemblePathT`
+(`include/firmarium/path_t.hpp`, the C function
+`firmarium_assemble_path_t` and the `firmarium-path-t` CLI) for the device,
+which takes the geometry and GUIDs from the base release's layout.
+
 ## CI
 
 `.github/workflows/linux-ci.yml` runs the repository's privacy and licence
 checks; `.github/workflows/ipa.yml` builds the sideload IPA
 (`firmarium/ci/package-ipa.sh`) from the accepted upstream prebuilts
 (`firmarium/ci/upstream-prebuilts.tsv`).
+`.github/workflows/guest-boot.yml` boots the base release, a round-trip Path T
+release and an ext4 one in the iOS Simulator; `ipa.yml` also builds a Debug
+IPA that stages the round-trip release.

@@ -37,6 +37,24 @@ int firmarium_import(const char *firmware, const char *bundle, const char *trans
 	uint64_t reserve_bytes, firmarium_import_log log, void *context, char *manifest,
 	size_t manifest_size, char *error, size_t error_size);
 
+/* Flags of firmarium_assemble_path_t. */
+enum {
+	/* A system_ext or product the bundle lacks is an empty EROFS file
+	 * system, not the base release's. */
+	FIRMARIUM_PATH_T_EMPTY_MISSING = 1,
+	/* Assemble even when the bundle does not suggest path T. */
+	FIRMARIUM_PATH_T_FORCE = 2,
+};
+
+/* Assemble the new Path T release directory OUTPUT from the Guest Bundle
+ * BUNDLE and the Andarium release BASE (the application's staged system).
+ * RELEASE_ID may be NULL for the default. Results, logging and cancelling
+ * as for firmarium_import; on success RELEASE (RELEASE_SIZE bytes, may be 0)
+ * receives the release ID. */
+int firmarium_assemble_path_t(const char *bundle, const char *base, const char *output,
+	unsigned flags, const char *release_id, uint64_t reserve_bytes, firmarium_import_log log,
+	void *context, char *release, size_t release_size, char *error, size_t error_size);
+
 #ifdef __cplusplus
 }
 #endif

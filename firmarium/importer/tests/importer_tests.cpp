@@ -202,6 +202,33 @@ void jsonEscapes()
 	require(s.find(R"("a\"b\\c\n\u0001")") != std::string::npos, s);
 	require(s.find("18446744073709551615") != std::string::npos);
 	require(s.find("\"e\": []") != std::string::npos);
+
+	// Python's ensure_ascii: non-ASCII as \u escapes, a surrogate pair above
+	// U+FFFF, U+FFFD for a byte that is not UTF-8.
+	const std::string wide = json::dump(json::Value(std::string("\xc3\xa9\xf0\x9f\x98\x80\xff\b")));
+	require(wide == "\"\\u00e9\\ud83d\\ude00\\ufffd\\b\"\n", wide);
+
+	// The parser reads what the printer writes, keeping key order.
+	const std::string text = R"({"b": [1, -2, true, null, "x\u00e9\ud83d\ude00"], "a": {"k": 18446744073709551615}})";
+	const json::Value parsed = json::parse(text, "test");
+	const json::Object *root = json::object(parsed);
+	require(root != nullptr && root->size() == 2 && (*root)[0].first == "b");
+	const json::Array *list = json::array(*json::find(*root, "b"));
+	require(list != nullptr && list->size() == 5);
+	require(std::get<std::int64_t>((*list)[1].v) == -2);
+	require(*json::string((*list)[4]) == "x\xc3\xa9\xf0\x9f\x98\x80");
+	require(json::unsignedInteger(*json::find(*json::object(*json::find(*root, "a")), "k")) == 18446744073709551615ull);
+	require(json::dump(json::parse(json::dump(parsed), "again")) == json::dump(parsed));
+	for (const char *bad : {"{", "[1,]", "{\"a\": 1, \"a\": 2}", "1.5", "01", "\"\\ud800\"", "[] x",
+		     "18446744073709551616", "\"a\nb\""}) {
+		bool refused = false;
+		try {
+			(void)json::parse(bad, "bad");
+		} catch (const ImportError &error) {
+			refused = error.kind() == ErrorKind::corrupt;
+		}
+		require(refused, bad);
+	}
 }
 
 void lz4Blocks()

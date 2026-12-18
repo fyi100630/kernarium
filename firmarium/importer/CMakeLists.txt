@@ -77,6 +77,7 @@ add_library(
     src/importer.cpp
     src/io.cpp
     src/json.cpp
+    src/path_t.cpp
     src/payload.cpp
     src/sha256.cpp
     src/sparse.cpp
@@ -116,6 +117,10 @@ endif()
 add_executable(firmarium-import tools/firmarium-import.cpp)
 target_compile_options(firmarium-import PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(firmarium-import PRIVATE firmarium_importer)
+
+add_executable(firmarium-path-t tools/firmarium-path-t.cpp)
+target_compile_options(firmarium-path-t PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(firmarium-path-t PRIVATE firmarium_importer)
 
 # Inspects ext4 and EROFS images with the importer's readers.
 add_executable(firmarium-fs tools/firmarium-fs.cpp)

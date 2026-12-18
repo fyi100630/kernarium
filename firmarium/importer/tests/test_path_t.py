@@ -10,6 +10,9 @@ and carry an unsigned-proof manifest; an ext4 system, a bundle without
 system and an existing output are refused; --missing empty puts an empty
 EROFS where the bundle has no product; an ext4 system gets init_boot's
 first-stage fstab an ext4 entry after its EROFS one, and no root files.
+Every release is assembled again by firmarium-path-t, the native assembler
+the application runs, which must write the same files byte for byte (but
+the manifest's directory_name) and refuse what the tool refuses.
 
 Exit status 77 when mkfs.erofs or mke2fs is missing.
 """
@@ -90,9 +93,30 @@ def partition_bytes(disk: Path, layout: Path, name: str) -> bytes:
         return f.read(part["image_bytes"])
 
 
+def tree(root: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def same_as_native(native_tool: str, tool_args: list, out: Path) -> None:
+    """firmarium-path-t with TOOL_ARGS (the --output of OUT, renamed) writes
+    the release path-t-release.py wrote at OUT."""
+    native_out = out.with_name(out.name + "-native")
+    args = [native_out if a == out else a for a in tool_args]
+    result = run(native_tool, "--quiet", *args)
+    assert result.returncode == 0, result.stderr
+    expected, got = tree(out), tree(native_out)
+    manifest = "release-manifest.json"
+    expected[manifest] = expected[manifest].replace(f'"directory_name": "{out.name}"'.encode(),
+                                                    f'"directory_name": "{native_out.name}"'.encode())
+    assert expected.keys() == got.keys(), (sorted(expected), sorted(got))
+    for name in expected:
+        assert expected[name] == got[name], f"firmarium-path-t wrote another {name}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fs", dest="fs_tool", required=True)
+    parser.add_argument("--path-t", dest="native_tool", required=True)
     args = parser.parse_args()
     if not shutil.which("mkfs.erofs") or not shutil.which("mke2fs"):
         print("skipping: mkfs.erofs or mke2fs is missing", file=sys.stderr)
@@ -144,6 +168,7 @@ def main() -> int:
         out = work / "release-andarium"
         result = run(sys.executable, "-B", TOOL, "--bundle", bundle, "--base", base, "--output", out)
         assert result.returncode == 0, result.stderr
+        same_as_native(args.native_tool, ["--bundle", bundle, "--base", base, "--output", out], out)
         disk, layout = out / "guest/system.img", out / "guest/partition-layout.json"
         verified = run(sys.executable, "-B", UBD_DISK, "verify", "--layout", layout, "--disk", disk, "--hash",
                        "--policy", POLICY)
@@ -165,6 +190,8 @@ def main() -> int:
         result = run(sys.executable, "-B", TOOL, "--bundle", bundle, "--base", base, "--output", empty_out,
                      "--missing", "empty")
         assert result.returncode == 0, result.stderr
+        same_as_native(args.native_tool, ["--bundle", bundle, "--base", base, "--output", empty_out,
+                                          "--missing", "empty"], empty_out)
         product = work / "product-extracted.img"
         product.write_bytes(partition_bytes(empty_out / "guest/system.img",
                                             empty_out / "guest/partition-layout.json", "product"))
@@ -182,6 +209,8 @@ def main() -> int:
         ext4_out = work / "release-ext4"
         result = run(sys.executable, "-B", TOOL, "--bundle", ext4_bundle, "--base", base, "--output", ext4_out)
         assert result.returncode == 0, result.stderr
+        same_as_native(args.native_tool, ["--bundle", ext4_bundle, "--base", base, "--output", ext4_out],
+                       ext4_out)
         init_boot = partition_bytes(ext4_out / "guest/system.img", ext4_out / "guest/partition-layout.json",
                                     "init_boot")
         fstab = ramdisk_file(init_boot, "first_stage_ramdisk/system/etc/fstab.uml").decode().splitlines()
@@ -194,10 +223,15 @@ def main() -> int:
         print("ok ext4 system")
         refused = run(sys.executable, "-B", TOOL, "--bundle", bundle, "--base", base, "--output", out)
         assert refused.returncode == 1 and "already exists" in refused.stderr, refused.stderr
+        refused = run(args.native_tool, "--bundle", bundle, "--base", base, "--output", out)
+        assert refused.returncode == 10 and "already exists" in refused.stderr, refused.stderr
         manifest["path"]["suggested"] = "L"
         (bundle / "bundle.json").write_text(json.dumps(manifest))
         refused = run(sys.executable, "-B", TOOL, "--bundle", bundle, "--base", base, "--output", work / "r4")
         assert refused.returncode == 1 and "not T" in refused.stderr, refused.stderr
+        refused = run(args.native_tool, "--bundle", bundle, "--base", base, "--output", work / "r5")
+        assert refused.returncode == 14 and "not T" in refused.stderr, refused.stderr
+        assert not (work / "r5").exists() and not (work / ".r5.work").exists()
         print("ok refusals")
     return 0
 

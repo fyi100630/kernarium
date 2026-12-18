@@ -71,6 +71,7 @@ if(Python3_FOUND)
         COMMAND
             ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/test_path_t.py"
             --fs $<TARGET_FILE:firmarium-fs>
+            --path-t $<TARGET_FILE:firmarium-path-t>
         TIMEOUT 600
     )
     set_tests_properties(firmarium-path-t-release PROPERTIES SKIP_RETURN_CODE 77)
