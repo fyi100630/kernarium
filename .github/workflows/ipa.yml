@@ -4,7 +4,10 @@
 # device dependency prefixes (cached), the accepted upstream prebuilts (kernel
 # bundle, Android release, AOT artifact), the Android runtime frameworks, an
 # unsigned Release archive of Andarium, and an ad-hoc signed IPA carrying the
-# sideload entitlements (firmarium/ci/package-ipa.sh). No secret is used.
+# sideload entitlements (firmarium/ci/package-ipa.sh). After it, a second IPA
+# of the Debug configuration stages the round-trip Path T release as an
+# unsigned proof (Release refuses proofs), under its own bundle identifier so
+# it starts on a fresh guest instance. No secret is used.
 name: ipa
 
 on:
@@ -36,6 +39,8 @@ on:
       - firmarium/ci/upstream-release-tag.txt
       - firmarium/ci/retry.sh
       - firmarium/ci/dependency-prefix.sh
+      - firmarium/ci/roundtrip-path-t.sh
+      - firmarium/tools/path-t-release.py
       - Andarium/**
       - GuestHost/**
       - Kernarium/**
@@ -166,6 +171,74 @@ jobs:
         with:
           name: firmarium-v${{ env.VERSION }}-build${{ env.BUILD_NUMBER }}-ipa
           path: ${{ env.IPA }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+      # The Path T proof IPA. Release and AltStore archives refuse an unsigned
+      # proof (scripts/check-embedded-artifacts.py), so it is a Debug archive,
+      # with Swift optimisation on; the runtime frameworks are the same. The
+      # accepted AOT blob was made from another release ID, so the proof runs
+      # on the engine (darwin/cpu/arm64/aot/aot_runtime.cpp, select()).
+      - name: Free the Release archive
+        run: rm -rf "$RUNNER_TEMP/Andarium.xcarchive" "$IPA"
+
+      - name: Importer (Homebrew codecs, for the round trip)
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install ninja brotli zstd
+          cmake -S firmarium/importer -B .build/importer -G Ninja -DBUILD_TESTING=OFF \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+          cmake --build .build/importer --target firmarium-import
+
+      - name: Stage a round-trip Path T release as an unsigned proof
+        timeout-minutes: 20
+        run: |
+          BASE=".build/android/releases/$(sed -n "s/^LINEAGE24_ACCEPTED_DIRECTORY_NAME='\(.*\)'$/\1/p" android/lineage-24/metadata/accepted-release.env)"
+          firmarium/ci/roundtrip-path-t.sh "$PWD/$BASE" "$RUNNER_TEMP/path-t-release" \
+            "$PWD/.build/importer/firmarium-import" "$RUNNER_TEMP/roundtrip"
+          rm -rf .build/andarium-system
+          Andarium/scripts/stage-system-image.py --release "$RUNNER_TEMP/path-t-release" --unsigned-proof
+          cp "$RUNNER_TEMP/path-t-release/firmarium-path-t.json" "$RUNNER_TEMP/firmarium-path-t.json"
+          rm -rf "$RUNNER_TEMP/path-t-release"
+
+      - name: Archive Andarium (Debug, unsigned, Path T proof)
+        timeout-minutes: 60
+        run: |
+          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/AndariumProof.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SWIFT_OPTIMIZATION_LEVEL=-O \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$VERSION" \
+            archive
+
+      - name: Package and verify the Path T proof IPA
+        timeout-minutes: 30
+        run: |
+          PROOF_IPA="$RUNNER_TEMP/out/firmarium-v$VERSION-build$BUILD_NUMBER-path-t-proof.ipa"
+          firmarium/ci/package-ipa.sh \
+            "$RUNNER_TEMP/AndariumProof.xcarchive/Products/Applications/Andarium.app" \
+            "$PROOF_IPA" "$BUNDLE_ID.proof" "$DISPLAY_NAME Proof" "$VERSION" "$BUILD_NUMBER"
+          echo "PROOF_IPA=$PROOF_IPA" >> "$GITHUB_ENV"
+          {
+            echo "### Path T proof IPA (Debug)"
+            echo "- file: $(basename "$PROOF_IPA")"
+            echo "- bytes: $(stat -f %z "$PROOF_IPA")"
+            echo "- bundle id: $BUNDLE_ID.proof, name: $DISPLAY_NAME Proof"
+            echo '```json'
+            cat "$RUNNER_TEMP/firmarium-path-t.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the Path T proof IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: firmarium-v${{ env.VERSION }}-build${{ env.BUILD_NUMBER }}-path-t-proof-ipa
+          path: ${{ env.PROOF_IPA }}
           retention-days: 7
           compression-level: 0
           if-no-files-found: error
