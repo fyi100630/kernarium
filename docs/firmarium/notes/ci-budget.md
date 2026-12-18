@@ -43,3 +43,8 @@
 - 【事實】`ext4-bundle`（ubuntu-latest）：carve system → `firmarium-fs extract` → `mke2fs -t ext4 -d` → import，約 4 分；artifact 約 542 MiB，保留 1 天。
 - 【事實】第一次嘗試的 `simulator` job 排隊 15 分鐘沒拿到 macOS runner 就被取消（0 個 step），re-run failed jobs 後第二次嘗試正常下載第一次的 artifact。
 - 【事實】`simulator` job 69 分：三次第一次開機測試各 513、538、478 秒（上游 release、round-trip Path T、ext4 Path T），都是 `TEST SUCCEEDED`。
+
+## ipa 加 Path T proof IPA（2026-12-18，run 50345611131，成功）
+
+- 【事實】兩個 artifact：`firmarium-v0.0.1-build13-ipa`（1,273,568,806 B）與 `firmarium-v0.0.1-build13-path-t-proof-ipa`（1,277,521,300 B），都保留到 2026-12-25。
+- 【事實】proof 的部分（Homebrew importer、round trip、stage、Debug archive、打包、上傳）從 17:29 到 17:35，大約多 6 分鐘；兩個 app 都通過 `codesign --verify --deep --strict`。
