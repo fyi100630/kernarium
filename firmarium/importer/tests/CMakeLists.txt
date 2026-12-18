@@ -64,3 +64,13 @@ if(Python3_FOUND)
     # img2simg, brotli, lz4) is missing.
     set_tests_properties(firmarium-importer-fixtures PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+if(Python3_FOUND)
+    uml_add_tooling_test(
+        NAME firmarium-path-t-release
+        COMMAND
+            ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/test_path_t.py"
+            --fs $<TARGET_FILE:firmarium-fs>
+        TIMEOUT 600
+    )
+    set_tests_properties(firmarium-path-t-release PROPERTIES SKIP_RETURN_CODE 77)
+endif()
