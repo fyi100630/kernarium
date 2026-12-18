@@ -28,6 +28,7 @@ add_library(
     STATIC
     src/analyze.cpp
     src/bootimg.cpp
+    src/c_api.cpp
     src/codec.cpp
     src/erofs.cpp
     src/ext4.cpp

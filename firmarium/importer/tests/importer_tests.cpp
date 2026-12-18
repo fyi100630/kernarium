@@ -18,6 +18,7 @@
 #include "archive.hpp"
 #include "bytes.hpp"
 #include "codec.hpp"
+#include "firmarium/importer.h"
 #include "firmarium/importer.hpp"
 #include "images.hpp"
 #include "io.hpp"
@@ -817,6 +818,35 @@ void importWithoutSystem()
 	require(errorOf([&] { importFirmware(dir / "garbage.bin", dir / "bundle2", options); }) == ErrorKind::notFound);
 }
 
+void cApi()
+{
+	Scratch dir;
+	dir.write("vendor_only.zip", zipArchive({{"vendor.img", pattern(4096, 1), false}}));
+	char error[256], manifest[256];
+	const std::string firmware = (dir / "vendor_only.zip").string();
+	const std::string bundle = (dir / "bundle").string();
+	require(firmarium_import(firmware.c_str(), bundle.c_str(), nullptr, 0, nullptr, nullptr, manifest, sizeof manifest,
+			error, sizeof error) == FIRMARIUM_IMPORT_NOT_FOUND);
+	require(std::string(error).rfind("not-found: ", 0) == 0, error);
+	// A log callback that asks to stop cancels the import.
+	const Buffer zip = zipArchive({{"system.img", pattern(4096, 3), false}});
+	dir.write("system.zip", zip);
+	const std::string firmware2 = (dir / "system.zip").string();
+	int lines = 0;
+	auto stop = [](void *context, const char *) -> int { return ++*static_cast<int *>(context) >= 1; };
+	require(firmarium_import(firmware2.c_str(), bundle.c_str(), nullptr, 0, stop, &lines, manifest, sizeof manifest,
+			error, sizeof error) == FIRMARIUM_IMPORT_CANCELLED);
+	require(!fsys::exists(dir / "bundle"), "a cancelled import leaves no bundle");
+	// A tiny error buffer still gets a terminated prefix.
+	char tiny[4];
+	require(firmarium_import(firmware.c_str(), bundle.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, tiny,
+			sizeof tiny) == FIRMARIUM_IMPORT_NOT_FOUND);
+	require(std::string(tiny) == "not");
+	require(firmarium_import(firmware2.c_str(), bundle.c_str(), nullptr, 0, nullptr, nullptr, manifest, sizeof manifest,
+			error, sizeof error) == FIRMARIUM_IMPORT_OK);
+	require(fsys::exists(manifest), manifest);
+}
+
 const std::map<std::string, std::function<void()>> cases = {
 	{"sha256", sha256Vectors},
 	{"json", jsonEscapes},
@@ -836,6 +866,7 @@ const std::map<std::string, std::function<void()>> cases = {
 	{"no-space", noSpace},
 	{"import-zip", importZipOfImages},
 	{"import-without-system", importWithoutSystem},
+	{"c-api", cApi},
 };
 
 } // namespace

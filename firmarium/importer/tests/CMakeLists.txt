@@ -42,6 +42,7 @@ set(FIRMARIUM_IMPORTER_TEST_CASES
     no-space
     import-zip
     import-without-system
+    c-api
 )
 foreach(_case IN LISTS FIRMARIUM_IMPORTER_TEST_CASES)
     uml_add_unit_test(
