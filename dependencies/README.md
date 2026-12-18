@@ -27,6 +27,7 @@ under [`platforms/`](platforms).
 | `lint-tools` | `build-lint-tools.sh`, after `prepare.sh --archive-manifest lint-tools/archives.tsv` and `llvm/archives.tsv` |
 | `x86-conformance` | none: prepared only |
 | `andarium-accessibility` | none: prepared only |
+| `ios-importer` | `build-ios-importer.sh --platform ios\|ios-simulator` |
 
 - `macos`: static macOS host libraries, including FEXCore (the x86-64 JIT) and
   libslirp ([user-network contract](../darwin/README.md)). On Apple, FEXCore
@@ -53,6 +54,9 @@ under [`platforms/`](platforms).
 - `andarium-accessibility`: TalkBack, eSpeak NG, and libsonic topic checkouts
   built by the [Android producer](../android/lineage-24/README.md#accessibility);
   keep pins in lockstep between `manifest.tsv` and Android metadata.
+- `ios-importer`: static zstd and liblzma (xz) for the Firmarium importer
+  (`firmarium/importer`) on iOS; it takes zlib and bzip2 from the SDK and
+  brotli from the Compression framework.
 - `x86-conformance`: test-only FEX and K x86-64 corpora
   ([`../tools/fex-tests/README.md`](../tools/fex-tests/README.md)); one prepared
   FEX source serves both `macos` and `x86-conformance`.

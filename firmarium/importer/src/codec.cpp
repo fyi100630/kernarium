@@ -6,7 +6,11 @@
 #include <cstring>
 #include <string>
 
+#if FIRMARIUM_APPLE_COMPRESSION
+#include <compression.h>
+#else
 #include <brotli/decode.h>
+#endif
 #include <bzlib.h>
 #include <lzma.h>
 #include <zlib.h>
@@ -229,6 +233,49 @@ private:
 	bool done_ = false;
 };
 
+#if FIRMARIUM_APPLE_COMPRESSION
+// Brotli through Apple's Compression framework (macOS 12, iOS 15 and later).
+class BrotliStream final : public Stream {
+public:
+	explicit BrotliStream(Stream &base) : base_(base)
+	{
+		if (compression_stream_init(&s_, COMPRESSION_STREAM_DECODE, COMPRESSION_BROTLI) != COMPRESSION_STATUS_OK)
+			fail(ErrorKind::io, "brotli: cannot start a decoder");
+	}
+	~BrotliStream() override { compression_stream_destroy(&s_); }
+	BrotliStream(const BrotliStream &) = delete;
+	BrotliStream &operator=(const BrotliStream &) = delete;
+
+	std::size_t read(std::span<std::byte> out) override
+	{
+		s_.dst_ptr = reinterpret_cast<uint8_t *>(out.data());
+		s_.dst_size = out.size();
+		while (s_.dst_size > 0 && !done_) {
+			if (s_.src_size == 0 && !eof_) {
+				const std::size_t got = base_.read(in_);
+				s_.src_ptr = reinterpret_cast<const uint8_t *>(in_.data());
+				s_.src_size = got;
+				eof_ = got == 0;
+			}
+			const compression_status rc = compression_stream_process(&s_, eof_ ? COMPRESSION_STREAM_FINALIZE : 0);
+			if (rc == COMPRESSION_STATUS_END)
+				done_ = true;
+			else if (rc == COMPRESSION_STATUS_ERROR)
+				fail(eof_ ? ErrorKind::truncated : ErrorKind::corrupt, "brotli: invalid or truncated data");
+			else if (eof_ && s_.dst_size > 0)
+				fail(ErrorKind::truncated, "brotli: compressed stream ends early");
+		}
+		return out.size() - s_.dst_size;
+	}
+
+private:
+	Stream &base_;
+	compression_stream s_ {};
+	std::array<std::byte, chunk> in_ {};
+	bool eof_ = false;
+	bool done_ = false;
+};
+#else
 class BrotliStream final : public Stream {
 public:
 	explicit BrotliStream(Stream &base) : base_(base)
@@ -274,6 +321,8 @@ private:
 	bool need_ = true;
 	bool done_ = false;
 };
+
+#endif
 
 #if FIRMARIUM_HAVE_ZSTD
 class ZstdStream final : public Stream {
