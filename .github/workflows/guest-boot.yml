@@ -28,6 +28,7 @@ on:
       - firmarium/ci/retry.sh
       - firmarium/ci/dependency-prefix.sh
       - firmarium/ci/simulator-device.py
+      - firmarium/ci/ext4-system-bundle.sh
       - firmarium/ci/roundtrip-path-t.sh
       - firmarium/tools/path-t-release.py
       - firmarium/importer/**
@@ -162,7 +163,43 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  # A bundle whose system is ext4 (the base's own system, extracted with its
+  # owners, modes and SELinux and capability attributes, then packed by
+  # mke2fs -d, which copies extended attributes only on Linux).
+  ext4-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Importer and fixture tools
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build zlib1g-dev libbz2-dev liblzma-dev libbrotli-dev libzstd-dev e2fsprogs
+          cmake -S firmarium/importer -B build -G Ninja -DBUILD_TESTING=OFF
+          cmake --build build
+
+      - name: Fetch accepted upstream prebuilts
+        timeout-minutes: 30
+        run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
+
+      - name: ext4 system bundle
+        timeout-minutes: 30
+        run: |
+          BASE=".build/android/releases/$(sed -n "s/^LINEAGE24_ACCEPTED_DIRECTORY_NAME='\(.*\)'$/\1/p" android/lineage-24/metadata/accepted-release.env)"
+          firmarium/ci/ext4-system-bundle.sh "$PWD/$BASE" "$RUNNER_TEMP/ext4-bundle" \
+            "$PWD/build/firmarium-fs" "$PWD/build/firmarium-import" "$RUNNER_TEMP/ext4-work"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ext4-bundle-${{ github.run_number }}
+          path: ${{ runner.temp }}/ext4-bundle
+          retention-days: 1
+          compression-level: 1
+
   simulator:
+    needs: ext4-bundle
     runs-on: xcode-27
     timeout-minutes: 340
     steps:
@@ -279,6 +316,31 @@ jobs:
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-path-t.xcresult" \
             EXCLUDED_ARCHS=x86_64
 
+      - name: Download the ext4 system bundle
+        uses: actions/download-artifact@v6
+        with:
+          name: ext4-bundle-${{ github.run_number }}
+          path: ${{ runner.temp }}/ext4-bundle
+
+      - name: Stage an ext4 Path T release as an unsigned proof
+        timeout-minutes: 20
+        run: |
+          BASE=".build/android/releases/$(sed -n "s/^LINEAGE24_ACCEPTED_DIRECTORY_NAME='\(.*\)'$/\1/p" android/lineage-24/metadata/accepted-release.env)"
+          python3 -B firmarium/tools/path-t-release.py --bundle "$RUNNER_TEMP/ext4-bundle" \
+            --base "$PWD/$BASE" --output "$RUNNER_TEMP/path-t-ext4"
+          cat "$RUNNER_TEMP/path-t-ext4/firmarium-path-t.json"
+          rm -rf .build/andarium-system
+          Andarium/scripts/stage-system-image.py --release "$RUNNER_TEMP/path-t-ext4" --unsigned-proof
+
+      - name: First start boots the ext4 Path T release (NoGoogleNoticeUITests)
+        timeout-minutes: 90
+        run: |
+          xcodebuild test -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" \
+            -only-testing:AndariumUITests/NoGoogleNoticeUITests/testAFirstStartShowsThePanelAndTheBootEndsWithoutIt \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-path-t-ext4.xcresult" \
+            EXCLUDED_ARCHS=x86_64
+
       - name: Upload the test result bundles
         if: always()
         uses: actions/upload-artifact@v6
@@ -287,5 +349,6 @@ jobs:
           path: |
             ${{ runner.temp }}/simulator-boot.xcresult
             ${{ runner.temp }}/simulator-path-t.xcresult
+            ${{ runner.temp }}/simulator-path-t-ext4.xcresult
           retention-days: 7
           if-no-files-found: warn

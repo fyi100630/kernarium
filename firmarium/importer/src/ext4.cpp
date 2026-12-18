@@ -58,6 +58,9 @@ public:
 		default: i.type = NodeType::other;
 		}
 		i.size = le32(inode, 4) | (static_cast<std::uint64_t>(le32(inode, 0x6c)) << 32);
+		i.mode = mode & 07777;
+		i.uid = le16(inode, 2) | (static_cast<std::uint32_t>(le16(inode, 0x78)) << 16);
+		i.gid = le16(inode, 0x18) | (static_cast<std::uint32_t>(le16(inode, 0x7a)) << 16);
 		return i;
 	}
 

@@ -47,6 +47,8 @@ struct Inode {
 	std::uint32_t rawBlock = 0;
 	std::uint32_t inodeSize = 32;
 	std::uint32_t xattrSize = 0;
+	std::uint32_t uid = 0;
+	std::uint32_t gid = 0;
 };
 
 struct Lcluster {
@@ -75,6 +77,7 @@ public:
 			fail(ErrorKind::unsupported, reader.name() + ": EROFS with extra devices");
 		root_ = le16(sb, 14);
 		metaBlock_ = le32(sb, 40);
+		xattrBlock_ = le32(sb, 44);
 	}
 
 	std::string type() const override { return "erofs"; }
@@ -91,7 +94,38 @@ public:
 		default: i.type = NodeType::other;
 		}
 		i.size = inode.size;
+		i.mode = inode.mode & 07777;
+		i.uid = inode.uid;
+		i.gid = inode.gid;
 		return i;
+	}
+
+	std::vector<ExtendedAttribute> attributes(std::uint64_t node) const override
+	{
+		const Inode inode = load(node);
+		std::vector<ExtendedAttribute> out;
+		if (inode.xattrSize < 12)
+			return out;
+		const std::vector<std::byte> body = reader_.read(inode.position + inode.inodeSize, inode.xattrSize);
+		const std::size_t shared = u8(body, 4);
+		if (12 + shared * 4 > body.size())
+			fail(ErrorKind::corrupt, reader_.name() + ": EROFS shared xattr ids overflow the inode");
+		// Shared entries live in the xattr area, addressed in 4-byte units.
+		for (std::size_t n = 0; n < shared; ++n) {
+			const std::uint64_t at = (static_cast<std::uint64_t>(xattrBlock_) << blkszbits_) + 4ull * le32(body, 12 + 4 * n);
+			const std::vector<std::byte> head = reader_.read(at, 4);
+			const std::vector<std::byte> entry = reader_.read(at, 4u + u8(head, 0) + le16(head, 2));
+			appendAttribute(entry, 0, out);
+		}
+		std::size_t at = 12 + shared * 4;
+		while (at + 4 <= body.size()) {
+			const std::size_t length = 4u + u8(body, at) + le16(body, at + 2);
+			if (at + length > body.size())
+				fail(ErrorKind::corrupt, reader_.name() + ": EROFS inline xattr runs past the inode");
+			appendAttribute(body, at, out);
+			at += (length + 3) & ~std::size_t {3};
+		}
+		return out;
 	}
 
 	std::vector<std::byte> readNode(std::uint64_t node, std::uint64_t limit) const override
@@ -141,6 +175,24 @@ public:
 	}
 
 private:
+	void appendAttribute(std::span<const std::byte> b, std::size_t at, std::vector<ExtendedAttribute> &out) const
+	{
+		const std::size_t nameLength = u8(b, at);
+		const unsigned index = u8(b, at + 1);
+		const std::size_t valueLength = le16(b, at + 2);
+		static constexpr const char *prefixes[] = {"", "user.", "system.posix_acl_access", "system.posix_acl_default",
+			"trusted.", "lustre.", "security."};
+		if (index & 0x80)
+			fail(ErrorKind::unsupported, reader_.name() + ": EROFS long xattr name prefixes");
+		if (index >= std::size(prefixes))
+			fail(ErrorKind::corrupt, reader_.name() + ": EROFS xattr name index out of range");
+		ExtendedAttribute a;
+		a.name = std::string(prefixes[index]) + std::string(asText(b.subspan(at + 4, nameLength)));
+		a.value.assign(b.begin() + static_cast<std::ptrdiff_t>(at + 4 + nameLength),
+			b.begin() + static_cast<std::ptrdiff_t>(at + 4 + nameLength + valueLength));
+		out.push_back(std::move(a));
+	}
+
 	std::uint64_t blockBytes() const { return std::uint64_t {1} << blkszbits_; }
 
 	Inode load(std::uint64_t nid) const
@@ -159,10 +211,14 @@ private:
 			inode.inodeSize = 64;
 			inode.size = le64(full, 8);
 			inode.rawBlock = le32(full, 16);
+			inode.uid = le32(full, 24);
+			inode.gid = le32(full, 28);
 		} else {
 			inode.inodeSize = 32;
 			inode.size = le32(head, 8);
 			inode.rawBlock = le32(head, 16);
+			inode.uid = le16(head, 24);
+			inode.gid = le16(head, 26);
 		}
 		if (inode.layout > chunkBased)
 			fail(ErrorKind::corrupt, reader_.name() + ": unknown EROFS data layout");
@@ -505,6 +561,7 @@ private:
 	std::uint32_t incompat_ = 0;
 	std::uint64_t root_ = 0;
 	std::uint32_t metaBlock_ = 0;
+	std::uint32_t xattrBlock_ = 0;
 };
 
 } // namespace

@@ -18,6 +18,14 @@ enum class NodeType { regular, directory, symlink, other };
 struct NodeInfo {
 	NodeType type = NodeType::other;
 	std::uint64_t size = 0;
+	std::uint32_t mode = 0; // permission and special bits (07777)
+	std::uint32_t uid = 0;
+	std::uint32_t gid = 0;
+};
+
+struct ExtendedAttribute {
+	std::string name; // with its namespace prefix ("security.selinux")
+	std::vector<std::byte> value;
 };
 
 struct DirEntry {
@@ -35,6 +43,9 @@ public:
 	// read through this).
 	[[nodiscard]] virtual std::vector<std::byte> readNode(std::uint64_t node, std::uint64_t limit) const = 0;
 	[[nodiscard]] virtual std::vector<DirEntry> list(std::uint64_t directory) const = 0;
+	// The node's extended attributes; a reader that does not read them
+	// returns none.
+	[[nodiscard]] virtual std::vector<ExtendedAttribute> attributes(std::uint64_t) const { return {}; }
 
 	// Resolve PATH (absolute, '/'-separated) following symbolic links inside
 	// the image; nullopt when a component is missing.
