@@ -70,3 +70,6 @@ CMakeUserPresets.json
 # Deckarium is its own repository, checked out here when present. It is nested
 # at its old place, so one checkout of this repository serves every app.
 /Deckarium/
+
+# Firmarium: reference clones (AEmulator Plus and others), re-cloned per session.
+/.upstream/

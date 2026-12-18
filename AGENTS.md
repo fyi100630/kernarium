@@ -1,5 +1,23 @@
 # Repository agent guide
 
+## Firmarium fork overrides
+
+This repository is the Firmarium fork of Kernarium. Where these rules conflict
+with the rest of this file, these win; everything else applies unchanged,
+including [Privacy](#privacy).
+
+- Pushing: push new commits with a plain `git push` to this fork's own
+  `firmarium/**` branches; the work branch is `firmarium/main`. Never amend,
+  rebase, force-push, delete a branch, push a tag, or push to any upstream
+  repository. Bring upstream changes into `main` and then `firmarium/main`
+  only by merge.
+- CI: GitHub Actions workflows under `.github/workflows/` are the build and
+  test host for Apple products. No workflow uses a secret or a larger runner.
+- Cloud sessions: read `docs/firmarium/notes/progress.md` before any work. The
+  progress log, decisions, CI budget and feasibility notes live under
+  `docs/firmarium/notes/`, an exception to the documentation policy below.
+  `NOTICE.md` and `Firmarium-PROMPT.md` may sit at the repository root.
+
 This file applies to the whole repository. A nested `AGENTS.md` may add or
 override rules for its subtree. Direct user instructions take precedence.
 
