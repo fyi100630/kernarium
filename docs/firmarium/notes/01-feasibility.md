@@ -111,6 +111,10 @@ Kernarium 基準：上游 `main` `25a7873`。
 - 【事實】Andarium 的 console 行用 `print()` 寫到 stdout（`Andarium/Andarium/Live/LiveRuntime.swift`），整個 Send feedback（含 masked start log）只在 `FEEDBACK_MAIL` 下編譯；本專案的 IPA 沒有 feedback 收件位址，所以開機失敗時目前沒有任何匯出管道。【推測】stdout 不會進 device 的 unified log，`idevicesyslog` 也看不到。計畫：Phase 3 在 `FEEDBACK_MAIL` 之外新增「分享開機紀錄」入口（重用 `SendFeedbackStartLog` 與其 masking，走 share sheet），字串要補齊所有 app 語言。
 - 【推測】把 importer 放進 iOS app 需要 zstd（必要）與 liblzma（MicroLZMA，選用）。iOS SDK 都沒有，必須照 `dependencies/` 的規則新增 verified prefix product；zlib、bzip2 用 SDK，brotli 可用 `libcompression`。
 
+- 【事實】標準 `xcode-27` runner 上 macOS launcher 無法開 guest：`MESA: error: ZINK: failed to choose pdev` → `Zink/KosmicKrisp EGL initialization failed` → `failed to initialize in-process Virgl renderer`（guest-boot run 50291794269）。KosmicKrisp 需要 Metal 4（`docs/graphics.md`）。【推測】runner 的虛擬 GPU 沒有 Metal 4。
+- 【事實】iOS Simulator 用 CPU 算繪（llvmpipe／lavapipe，`docs/graphics.md` iOS Simulator software renderer 段），上游的 `NoGoogleNoticeUITests` 會在 Simulator 裡建立 VM、開機並等到第一次開機結束。`guest-boot.yml` 的 `simulator` job 用它當 CI 的開機檢查。
+- 【事實】`Andarium/scripts/stage-system-image.py --release <path-t-release> --unsigned-proof` 直接接受 `path-t-release.py` 的產物（本 session 在 VM 驗證）。限制：只能用在 developer build（Release archive 拒收 proof）、只能在全新或隔離的 guest instance 啟動、而且 AOT artifact 依 system 而定，換了 system 就要停用或重產 AOT（`tools/aot/release_artifact.py`）。→ Phase 2 在手機上跑 Path T，需要一個 Debug configuration 的 IPA，或另外調整 Release 的 gate。
+
 ## 11. 待驗證清單（下一步）
 
 1. ~~第一個 `ipa` run 的成敗、時間、磁碟、IPA 大小~~（已完成，見 `ci-budget.md`）。

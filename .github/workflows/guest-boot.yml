@@ -241,11 +241,42 @@ jobs:
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-boot.xcresult" \
             EXCLUDED_ARCHS=x86_64
 
-      - name: Upload the test result bundle
+      - name: Importer (Homebrew codecs, for the round trip)
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install ninja brotli zstd
+          cmake -S firmarium/importer -B .build/importer -G Ninja -DBUILD_TESTING=OFF \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+          cmake --build .build/importer --target firmarium-import
+
+      - name: Stage a round-trip Path T release as an unsigned proof
+        timeout-minutes: 20
+        run: |
+          BASE=".build/android/releases/$(sed -n "s/^LINEAGE24_ACCEPTED_DIRECTORY_NAME='\(.*\)'$/\1/p" android/lineage-24/metadata/accepted-release.env)"
+          firmarium/ci/roundtrip-path-t.sh "$PWD/$BASE" "$RUNNER_TEMP/path-t-release" \
+            "$PWD/.build/importer/firmarium-import" "$RUNNER_TEMP/roundtrip"
+          rm -rf .build/andarium-system
+          Andarium/scripts/stage-system-image.py --release "$RUNNER_TEMP/path-t-release" --unsigned-proof
+
+      - name: First start boots the Path T release (NoGoogleNoticeUITests)
+        timeout-minutes: 90
+        run: |
+          xcodebuild test -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" \
+            -only-testing:AndariumUITests/NoGoogleNoticeUITests/testAFirstStartShowsThePanelAndTheBootEndsWithoutIt \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-path-t.xcresult" \
+            EXCLUDED_ARCHS=x86_64
+
+      - name: Upload the test result bundles
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: simulator-boot-${{ github.run_number }}
-          path: ${{ runner.temp }}/simulator-boot.xcresult
+          path: |
+            ${{ runner.temp }}/simulator-boot.xcresult
+            ${{ runner.temp }}/simulator-path-t.xcresult
           retention-days: 7
           if-no-files-found: warn
