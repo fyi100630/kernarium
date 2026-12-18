@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Evaluate booting the accepted Android 17 guest on a standard macOS runner:
-# the macos-android17 product boots it with a windowless (offscreen) display
-# through tools/boot_android.py, and the job waits for sys.boot_completed
-# under a hard deadline, then collects a screenshot, logcat and the kernel
-# log. No secret is used.
+# Boot the accepted Android 17 guest on standard macOS runners.
+#
+# simulator: Andarium's iOS Simulator build renders on the CPU (llvmpipe and
+# lavapipe), so it runs on a runner without Metal 4; upstream's
+# NoGoogleNoticeUITests first-start test sets up a virtual machine, starts it
+# and waits for Android's first boot to end.
+#
+# macos-launcher (manual only): the macos-android17 product through
+# tools/boot_android.py; on a standard runner KosmicKrisp finds no Vulkan
+# device (the runner's virtual GPU lacks Metal 4), so the guest cannot start.
+# No secret is used.
 name: guest-boot
 
 on:
@@ -32,7 +38,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  boot:
+  macos-launcher:
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
     runs-on: xcode-27
     timeout-minutes: 240
     steps:
@@ -147,5 +155,97 @@ jobs:
         with:
           name: guest-boot-${{ github.run_number }}
           path: ${{ runner.temp }}/guest-boot
+          retention-days: 7
+          if-no-files-found: warn
+
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Runner set-up
+        timeout-minutes: 40
+        uses: ./.github/actions/macos-setup
+
+      - name: Fetch accepted upstream prebuilts
+        timeout-minutes: 40
+        run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
+
+      - name: Restore iOS Simulator dependency prefixes
+        id: deps
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
+            .build/dependencies/ios-simulator-arm64/network
+          key: deps-ios-simulator-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/llvm/**', 'tools/rootfs/vulkan/patches/**') }}
+
+      - name: Prepare and build ios-network (Simulator)
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 60
+        run: |
+          firmarium/ci/retry.sh dependencies/prepare.sh --product ios-network
+          dependencies/build-ios-network.sh --platform ios-simulator --jobs 3
+
+      - name: Prepare and build the software GPU prefix (Simulator, with LLVM)
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 240
+        run: |
+          firmarium/ci/retry.sh dependencies/prepare.sh --archive-manifest dependencies/llvm/archives.tsv
+          firmarium/ci/retry.sh dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform ios-simulator --jobs 3
+
+      - name: Save iOS Simulator dependency prefixes
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
+            .build/dependencies/ios-simulator-arm64/network
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Build the Simulator Android runtime and stage the system image
+        timeout-minutes: 90
+        run: |
+          cmake --preset kernarium-ios-simulator-android
+          cmake --build --preset kernarium-ios-simulator-android
+          Kernarium/scripts/package-ios-frameworks.sh --sdk simulator --runtimes android
+          Andarium/scripts/stage-system-image.py
+
+      - name: Boot a Simulator
+        timeout-minutes: 15
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          found = [(r, d) for r, ds in devices.items() if "iOS" in r for d in ds]
+          for want in ("iPad Pro 11-inch (M5)", "iPad", "iPhone"):
+              for r, d in sorted(found, reverse=True):
+                  if want in d["name"]:
+                      print(d["udid"]); sys.exit(0)
+          sys.exit("no iOS Simulator device is available")')
+          echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true
+
+      - name: First start boots Android (NoGoogleNoticeUITests)
+        timeout-minutes: 90
+        run: |
+          xcodebuild test -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" \
+            -only-testing:AndariumUITests/NoGoogleNoticeUITests/testAFirstStartShowsThePanelAndTheBootEndsWithoutIt \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-boot.xcresult" \
+            EXCLUDED_ARCHS=x86_64
+
+      - name: Upload the test result bundle
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: simulator-boot-${{ github.run_number }}
+          path: ${{ runner.temp }}/simulator-boot.xcresult
           retention-days: 7
           if-no-files-found: warn
