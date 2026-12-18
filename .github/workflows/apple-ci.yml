@@ -29,9 +29,11 @@ on:
 permissions:
   contents: read
 
+# A long check-unit run is not cancelled by a newer push: the newer run
+# waits, and only the newest waiting run is kept.
 concurrency:
   group: apple-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   check-unit:
