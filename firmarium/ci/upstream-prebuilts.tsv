@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Upstream Kernarium release assets that the accepted descriptors select
+# (kernel/mainline-6.18/artifacts/accepted-android-4k.env,
+# android/lineage-24/metadata/accepted-release.env, accepted-aot.env).
+# kind	file	sha256
+kernel	android-6.18-arm64-4k-20261213-k61867r2-android-arm64.tar.gz	d1f2a03df395d528777b5b27108cddfade53f17ffc939dbb902a1aac9a0b0eee
+release	lineage24-mainline6.18-4k-20261214-los24-r39.tar.gz	a582da30c0959f20a898adb488bb3ec63cd4c6ead4516b1ee4e8b30dbd9e483d
+aot	lineage24-mainline6.18-4k-20261214-los24-r39-aot.tar.gz	db2fe32e7d048d72fcbe4980aa557b2ada9e11ccc1563634557d0f972cd92c74

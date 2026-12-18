@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Build the sideload IPA on a standard GitHub-hosted macOS runner: the iOS
+# device dependency prefixes (cached), the accepted upstream prebuilts (kernel
+# bundle, Android release, AOT artifact), the Android runtime frameworks, an
+# unsigned Release archive of Andarium, and an ad-hoc signed IPA carrying the
+# sideload entitlements (firmarium/ci/package-ipa.sh). No secret is used.
+name: ipa
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version (X.Y.Z)
+        required: true
+        default: 0.0.1
+      bundle_id:
+        description: Bundle identifier (fixed once installed)
+        required: true
+        default: dev.firmarium.app
+      display_name:
+        description: Home Screen name
+        required: true
+        default: Firmarium
+  # Bring-up only: lets a change to this pipeline run before firmarium/main is
+  # the default branch (workflow_dispatch needs the file there).
+  push:
+    branches: [firmarium/main]
+    paths:
+      - .github/workflows/ipa.yml
+      - firmarium/ci/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+  VERSION: ${{ inputs.version || '0.0.1' }}
+  BUNDLE_ID: ${{ inputs.bundle_id || 'dev.firmarium.app' }}
+  DISPLAY_NAME: ${{ inputs.display_name || 'Firmarium' }}
+  BUILD_NUMBER: ${{ github.run_number }}
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 330
+    steps:
+      - name: Checkout (full history for the embedded-artifact checks)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Runner facts
+        run: |
+          set -x
+          sw_vers
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          df -h /
+          ls -d /Applications/Xcode*.app
+
+      - name: Free disk space (other Xcode versions)
+        timeout-minutes: 15
+        run: |
+          for x in /Applications/Xcode_27.app /Applications/Xcode_27.1.app /Applications/Xcode_27.3_Release_Candidate.app; do
+            [ -e "$x" ] && [ ! -L "$x" ] && sudo rm -rf "$x" || true
+          done
+          df -h /
+
+      - name: Select Xcode 27.2
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Metal Toolchain
+        timeout-minutes: 20
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - name: Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Host build tools
+        timeout-minutes: 20
+        run: |
+          brew install autoconf automake libtool gettext gperf groff make
+          echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          python3 -m venv .build/gpu-tools-venv
+          .build/gpu-tools-venv/bin/pip install --quiet meson mako pyyaml packaging
+          .build/gpu-tools-venv/bin/meson --version
+          # Patch series are applied with git am, which needs an identity; it
+          # stays on the runner and reaches no commit of this repository.
+          git config --global user.name "firmarium-ci"
+          git config --global user.email "firmarium-ci@users.noreply.github.com"
+
+      - name: Restore iOS device dependency prefixes
+        id: deps
+        uses: actions/cache@v5
+        with:
+          path: |
+            .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+            .build/dependencies/ios-device-arm64/network
+          key: deps-ios-device-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/kosmickrisp-spirv/**', 'tools/rootfs/vulkan/patches/**') }}
+
+      - name: Prepare and build ios-network
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 90
+        run: |
+          dependencies/prepare.sh --product ios-network
+          dependencies/build-ios-network.sh --platform ios --jobs 3
+
+      - name: Prepare and build apple-gpu-vulkan-experiment (iOS device)
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 180
+        run: |
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform ios --jobs 3
+
+      - name: Prepare andarium-accessibility (Acknowledgements inputs)
+        timeout-minutes: 30
+        run: dependencies/prepare.sh --product andarium-accessibility
+
+      - name: Disk after dependencies
+        run: df -h /
+
+      - name: Fetch accepted upstream prebuilts
+        timeout-minutes: 40
+        run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
+
+      - name: Build Android runtime frameworks
+        timeout-minutes: 90
+        run: |
+          cmake --preset kernarium-ios-device-android
+          cmake --build --preset kernarium-ios-device-android
+          Kernarium/scripts/package-ios-frameworks.sh --runtimes android
+
+      - name: Stage system image
+        timeout-minutes: 20
+        run: Andarium/scripts/stage-system-image.py
+
+      - name: Archive Andarium (Release, unsigned)
+        timeout-minutes: 60
+        run: |
+          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Andarium.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$VERSION" \
+            archive
+
+      - name: Package and verify IPA
+        timeout-minutes: 30
+        run: |
+          IPA="$RUNNER_TEMP/out/firmarium-v$VERSION-build$BUILD_NUMBER.ipa"
+          firmarium/ci/package-ipa.sh \
+            "$RUNNER_TEMP/Andarium.xcarchive/Products/Applications/Andarium.app" \
+            "$IPA" "$BUNDLE_ID" "$DISPLAY_NAME" "$VERSION" "$BUILD_NUMBER"
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+          {
+            echo "### IPA"
+            echo "- file: $(basename "$IPA")"
+            echo "- bytes: $(stat -f %z "$IPA")"
+            echo "- bundle id: $BUNDLE_ID, name: $DISPLAY_NAME, version: $VERSION ($BUILD_NUMBER)"
+            echo "### Disk"
+            echo '```'
+            df -h /
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: firmarium-v${{ env.VERSION }}-build${{ env.BUILD_NUMBER }}-ipa
+          path: ${{ env.IPA }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error

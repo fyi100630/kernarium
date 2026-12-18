@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Repository policy checks on a standard Linux runner: the repository's own
+# privacy (environment portability) and licence-header checks, a scan of the
+# pushed commit messages for session links, and Firmarium's own unit tests
+# once they exist. No secret is used.
+name: linux-ci
+
+on:
+  push:
+    branches: ["firmarium/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Environment portability (privacy)
+        timeout-minutes: 10
+        run: python3 -B tests/tooling/cmake/check_environment_portability.py --source-root . --no-denylist
+
+      - name: Licence headers
+        timeout-minutes: 10
+        run: python3 -B tests/tooling/cmake/check_license_headers.py --source-root .
+
+      - name: Commit messages carry no session link
+        timeout-minutes: 5
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] &&
+             git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..HEAD"
+          else
+            range="origin/main..HEAD"
+          fi
+          if git log --format='%H%n%B' "$range" | grep -n -E 'Claude-Session:|claude\.ai/code'; then
+            echo "a commit message in $range links a coding session" >&2
+            exit 1
+          fi
+          echo "checked $(git rev-list --count "$range") commits in $range"
+
+      - name: Shell syntax of Firmarium scripts
+        timeout-minutes: 5
+        run: |
+          find firmarium -name '*.sh' -print0 | xargs -0 -r -n1 sh -n
+          if command -v shellcheck >/dev/null; then
+            find firmarium -name '*.sh' -print0 | xargs -0 -r shellcheck
+          fi
