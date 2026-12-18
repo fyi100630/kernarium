@@ -12,9 +12,9 @@
 ## Gate 0：管線驗證（未修改的 Andarium，只改 bundle ID 與名稱）
 
 ### 1. 下載
-1. 到 fork 的 Actions 分頁，打開 `ipa` workflow 中**我在報告裡指定的 run ID**。
-2. 下載 artifact `firmarium-v0.0.1-build<N>-ipa`（GitHub 會包成 zip，約 1.2–1.3 GB）。
-3. 在電腦上解壓，得到 `firmarium-v0.0.1-build<N>.ipa`。
+1. 到 fork 的 Actions 分頁，打開 `ipa` workflow 的 run **50276255378**（Gate 0 用這個）。
+2. 頁面最下方 Artifacts 下載 `firmarium-v0.0.1-build4-ipa`（GitHub 包成 zip，約 1.27 GB；需登入 GitHub；2026-12-25 前有效）。
+3. 在電腦上解壓，得到 `firmarium-v0.0.1-build4.ipa`。
 
 ### 2. 用 iLoader 安裝
 1. iPhone 用線接電腦，信任這台電腦。

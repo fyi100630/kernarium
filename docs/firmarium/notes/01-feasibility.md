@@ -91,9 +91,9 @@ Kernarium 基準：上游 `main` `25a7873`。
 
 ## 8. 一次完整 IPA 建置的時間與磁碟
 
-- 【推測】首次（無依賴快取）：Mesa（KosmicKrisp + Zink，建兩次）+ virglrenderer + libepoxy + GLib/libslirp + runtime + Xcode archive，在 3 核 M1 上預估 2–4 小時；有快取後預估 40–70 分鐘。
-- 【推測】磁碟：預建產物下載 ~1.3 GB、解壓與安裝 ~3 GB、Xcode archive + IPA ~4 GB、依賴原始碼與建置目錄可能 10–20 GB。xcode-27 image 上其他三個 Xcode 版本會先刪除以騰出空間。
-- 實測值寫進 `ci-budget.md`（第一個 `ipa` run 完成後更新）。
+- 【事實】`xcode-27` 標準 runner：無依賴快取時依賴（GLib/libslirp 2–2.5 分、Mesa/virglrenderer/libepoxy 8–10 分）約 13 分；有快取時整個 `ipa` job 17.6 分（run 50276255378）。
+- 【事實】磁碟：開始時 42 GiB 可用，刪掉其他三個 Xcode 後 52 GiB，建完依賴 49 GiB；IPA 1,273,568,638 bytes（與上游 1.3 的 1,274,099,672 bytes 相近）。
+- 細節見 `ci-budget.md`。
 
 ## 9. 雲端 VM 需要額外開放的網域
 

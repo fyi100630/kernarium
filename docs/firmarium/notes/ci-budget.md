@@ -9,3 +9,10 @@
 | 2026-12-18 | ipa 50269344296 | 取消（被新 push 取代，未開始） | — | — | — |
 | 2026-12-18 | ipa 50269536657 | 失敗：`install-release.py` 解不開 xz（setup-python 的 liblzma）；依賴快取因 job 失敗未存 | 17 分（ios-network 2.5 分、Mesa 等 10 分、預建產物下載 + 驗證 0.5 分） | 開始可用 42 GiB，刪掉其他 Xcode 後 52 GiB，依賴建完 50 GiB | — |
 | 2026-12-18 | ipa 50272773333 | 失敗：architecture audit 拒絕根目錄的 `NOTICE.md`、`Firmarium-PROMPT.md`；依賴快取已存 | 20 分（預建產物 3.5 分、ios-network 2 分、Mesa 8 分、runtime 3.5 分） | — | — |
+| 2026-12-18 | ipa 50276255378 | **成功**，產出 `firmarium-v0.0.1-build4-ipa`；`check-embedded-artifacts` 全過；codesign verify 通過，三個 entitlements 都在 | 17.6 分（依賴快取命中；預建產物 3.5 分、runtime 4.5 分、archive 5 分、打包簽章 1 分） | 開始 42 GiB 可用，刪 Xcode 後 52 GiB，依賴後 49 GiB | IPA 1,273,568,638 bytes；artifact 1,273,568,806 bytes，保留到 2026-12-25 |
+
+## 小結
+
+- 無快取的首次完整建置估計約 30 分（依賴 13 分 + 其餘 17 分）；有快取約 18 分。
+- 磁碟不是瓶頸（全程 ≥ 42 GiB 可用）。
+- 雲端 VM 無法下載 Actions artifact（blob storage 網域被 proxy 擋），IPA 內容只能靠 CI 內的檢查驗證。
