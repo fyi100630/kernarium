@@ -45,6 +45,7 @@
         { "path": "Andarium.xcconfig" },
         { "path": "Release.xcconfig" },
         { "path": "AltStore.xcconfig" },
+        { "path": "Firmarium.xcconfig" },
         { "path": "Feedback.local.xcconfig.example" },
         { "path": "Developer.local.xcconfig.example" },
         { "path": "../../GuestHost/Config/Update.xcconfig" },

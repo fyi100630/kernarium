@@ -74,12 +74,29 @@ Two implementations write the same bytes, which
 `firmarium_assemble_path_t` and the `firmarium-path-t` CLI) for the device,
 which takes the geometry and GUIDs from the base release's layout.
 
+## In the application
+
+Andarium's Welcome screen (a virtual machine not yet set up) offers Import
+Android firmware (`Shared/FirmwareImport.swift`): the file, a copy from Files,
+goes through `firmarium_import` and `firmarium_assemble_path_t` on the system
+the application carries (`Live/FirmwareImporter.swift`), into
+`firmarium-system/` of that virtual machine's guest folder. From the next
+launch that folder is the virtual machine's system (`AppEntry.makeModel`). A
+harness launch names the file in `FIRMARIUM_IMPORT_FIRMWARE` instead of the
+picker.
+
+The application target links the importer through
+`Andarium/Config/Firmarium.xcconfig`; before Xcode builds it,
+`firmarium/ci/build-importer-apple.sh ios` (or `ios-simulator`) builds the
+library from the verified `ios-importer` prefix.
+
 ## CI
 
 `.github/workflows/linux-ci.yml` runs the repository's privacy and licence
 checks; `.github/workflows/ipa.yml` builds the sideload IPA
 (`firmarium/ci/package-ipa.sh`) from the accepted upstream prebuilts
 (`firmarium/ci/upstream-prebuilts.tsv`).
-`.github/workflows/guest-boot.yml` boots the base release, a round-trip Path T
-release and an ext4 one in the iOS Simulator; `ipa.yml` also builds a Debug
+`.github/workflows/guest-boot.yml` boots, in the iOS Simulator, the base
+release, the base's own partitions imported in the application as a firmware
+ZIP (`FirmwareImportUITests`), and an ext4 Path T release; `ipa.yml` also builds a Debug
 IPA that stages the round-trip release.

@@ -996,6 +996,9 @@ final class AppModel {
     /// The virtual machines of this install and the choice for the next start;
     /// nil where there is no switcher (a harness's launch, a preview).
     var machines: VirtualMachineSwitcher?
+    /// Imports a firmware file as this virtual machine's system
+    /// (`FirmwareImporting`); nil where there is none (the preview).
+    @ObservationIgnored var firmwareImporter: (any FirmwareImporting)?
     /// Says what a text message came to aloud, for VoiceOver, and tells whether
     /// the announcement was spoken to its end; a test collects the words and
     /// reports the end itself.

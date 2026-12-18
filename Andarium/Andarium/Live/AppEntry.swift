@@ -223,7 +223,10 @@ struct AppEntry {
         let launch = overrides
         let bundle = Bundle.main
         let version = Self.appVersion(bundle)
-        let systemFolder = bundle.resourceURL?.appendingPathComponent(SystemFolder.name)
+        let carriedSystem = bundle.resourceURL?.appendingPathComponent(SystemFolder.name)
+        // A system imported from a firmware file (Firmarium) is this virtual machine's in place of the one
+        // Andarium carries, which it runs on.
+        let systemFolder = FirmwareSystem.release(in: guestFolder) ?? carriedSystem
         let host = Self.hostDevice()
         // A UI test of the hardware keyboard and mouse opens the session with
         // no guest behind it.
@@ -294,6 +297,11 @@ struct AppEntry {
         )
         if let id = target.machineID { model.smsSender = GuestSms.SenderMemory(defaults: defaults, owner: id) }
         model.machines = makeSwitcher(for: model)
+        if let carriedSystem {
+            model.firmwareImporter = LiveFirmwareImporter(
+                guestFolder: guestFolder, base: carriedSystem,
+                harnessFirmware: environment["FIRMARIUM_IMPORT_FIRMWARE"].map { URL(fileURLWithPath: $0) })
+        }
         // An iPhone's guest follows the device's orientation; a harness launch
         // may state it for another device.
         model.followsDeviceOrientation = launch.followsDeviceOrientation

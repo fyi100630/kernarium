@@ -7671,6 +7671,41 @@
         }
       }
     },
+    "Close and reopen Andarium, then set up the virtual machine to start the imported system." : {
+      "comment" : "After a firmware import: what the person does next. The imported system's name is shown above it.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إغلاق Andarium ثم فتحه من جديد، ثم إعداد الجهاز الافتراضي لبدء النظام المستورد."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra y vuelve a abrir Andarium y, después, configura la máquina virtual para iniciar el sistema importado."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んだシステムを起動するには、Andariumを閉じてから開き直し、仮想マシンを設定してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请关闭并重新打开Andarium，再设置虚拟机以启动导入的系统。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請關閉並重新打開Andarium，再設定虛擬機器以啟動匯入的系統。"
+          }
+        }
+      }
+    },
     "Close What’s New" : {
       "localizations" : {
         "ar" : {
@@ -10211,6 +10246,41 @@
         }
       }
     },
+    "Firmware imported" : {
+      "comment" : "The title of the card when a firmware import finished.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم استيراد البرنامج الثابت"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware importado"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを読み込みました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已匯入韌體"
+          }
+        }
+      }
+    },
     "First start" : {
       "localizations" : {
         "ar" : {
@@ -11415,6 +11485,41 @@
         }
       }
     },
+    "Import Android firmware" : {
+      "comment" : "A button on the screen of a virtual machine that has not been set up: it makes the system of an Android firmware file the person picks this virtual machine's system.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استيراد برنامج ثابت لنظام Android"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar firmware de Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidファームウェアを読み込む"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入Android固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入Android韌體"
+          }
+        }
+      }
+    },
     "Importing %@" : {
       "localizations" : {
         "ar" : {
@@ -11445,6 +11550,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在匯入%@"
+          }
+        }
+      }
+    },
+    "Importing firmware" : {
+      "comment" : "The title of the card shown while a firmware file is imported.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ استيراد البرنامج الثابت"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importando el firmware"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを読み込み中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在导入固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在匯入韌體"
           }
         }
       }
@@ -17191,6 +17331,41 @@
         }
       }
     },
+    "Reading the firmware file…" : {
+      "comment" : "The first step of a firmware import.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ قراءة ملف البرنامج الثابت…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo el archivo de firmware…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアファイルを読み込み中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取固件文件…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讀取韌體檔案…"
+          }
+        }
+      }
+    },
     "Ready to share" : {
       "localizations" : {
         "ar" : {
@@ -22327,6 +22502,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此檔案不是有效的應用程式。"
+          }
+        }
+      }
+    },
+    "The firmware could not be imported" : {
+      "comment" : "The title of the card when a firmware import failed; the reason follows, in English.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر استيراد البرنامج الثابت"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido importar el firmware"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを読み込めませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法匯入韌體"
           }
         }
       }

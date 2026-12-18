@@ -40,6 +40,9 @@ on:
       - firmarium/ci/retry.sh
       - firmarium/ci/dependency-prefix.sh
       - firmarium/ci/roundtrip-path-t.sh
+      - firmarium/ci/firmware-zip.sh
+      - firmarium/ci/build-importer-apple.sh
+      - firmarium/importer/**
       - firmarium/tools/path-t-release.py
       - Andarium/**
       - GuestHost/**
@@ -118,6 +121,32 @@ jobs:
             .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
             .build/dependencies/ios-device-arm64/network
           key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Restore ios-importer prefix (device)
+        id: imp
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/dependencies/ios-device-arm64/importer
+          restore-keys: deps-ios-importer-
+          key: deps-ios-importer-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/build-ios-importer.sh', 'dependencies/build-common.sh', 'dependencies/cmake/**', 'dependencies/platforms/ios-device-importer-arm64.tsv') }}
+
+      - name: Prepare and build the ios-importer prefix (device)
+        if: steps.imp.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: |
+          firmarium/ci/dependency-prefix.sh .build/dependencies/ios-device-arm64/importer ios-importer \
+            dependencies/build-ios-importer.sh --platform ios --jobs 3
+
+      - name: Save ios-importer prefix (device)
+        if: steps.imp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .build/dependencies/ios-device-arm64/importer
+          key: ${{ steps.imp.outputs.cache-primary-key }}
+
+      - name: Importer library for the application (device)
+        timeout-minutes: 15
+        run: firmarium/ci/build-importer-apple.sh ios
 
       - name: Prepare andarium-accessibility (Acknowledgements inputs)
         timeout-minutes: 30

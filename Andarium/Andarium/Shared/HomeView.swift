@@ -610,6 +610,9 @@ struct WelcomeView: View {
             .buttonStyle(.glassProminent)
             .disabled(!model.host.runsGuestGraphics)
             .padding(.top, 28)
+            // Or a system of the person's own firmware (Firmarium).
+            FirmwareImportButton()
+                .padding(.top, 12)
             // A first start can be of another profile: the way to the others.
             ProfileLaunchCapsule()
                 .frame(maxWidth: 400)

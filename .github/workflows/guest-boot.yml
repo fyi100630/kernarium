@@ -5,7 +5,9 @@
 # simulator: Andarium's iOS Simulator build renders on the CPU (llvmpipe and
 # lavapipe), so it runs on a runner without Metal 4; upstream's
 # NoGoogleNoticeUITests first-start test sets up a virtual machine, starts it
-# and waits for Android's first boot to end.
+# and waits for Android's first boot to end: of the accepted release, of the
+# same partitions imported in the application as a firmware ZIP
+# (FirmwareImportUITests), and of an ext4 system staged as a proof.
 #
 # macos-launcher (manual only): the macos-android17 product through
 # tools/boot_android.py; on a standard runner KosmicKrisp finds no Vulkan
@@ -31,7 +33,13 @@ on:
       - firmarium/ci/ext4-system-bundle.sh
       - firmarium/ci/roundtrip-path-t.sh
       - firmarium/tools/path-t-release.py
+      - firmarium/ci/build-importer-apple.sh
+      - firmarium/ci/firmware-zip.sh
       - firmarium/importer/**
+      - Andarium/Config/Firmarium.xcconfig
+      - Andarium/Andarium/Shared/FirmwareImport.swift
+      - Andarium/Andarium/Live/FirmwareImporter.swift
+      - Andarium/AndariumUITests/FirmwareImportUITests.swift
 
 permissions:
   contents: read
@@ -261,6 +269,32 @@ jobs:
           path: .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
           key: ${{ steps.gpu.outputs.cache-primary-key }}
 
+      - name: Restore ios-importer prefix (Simulator)
+        id: imp
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/dependencies/ios-simulator-arm64/importer
+          restore-keys: deps-ios-simulator-importer-
+          key: deps-ios-simulator-importer-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/build-ios-importer.sh', 'dependencies/build-common.sh', 'dependencies/cmake/**', 'dependencies/platforms/ios-simulator-importer-arm64.tsv') }}
+
+      - name: Prepare and build the ios-importer prefix (Simulator)
+        if: steps.imp.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: |
+          firmarium/ci/dependency-prefix.sh .build/dependencies/ios-simulator-arm64/importer ios-importer \
+            dependencies/build-ios-importer.sh --platform ios-simulator --jobs 3
+
+      - name: Save ios-importer prefix (Simulator)
+        if: steps.imp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .build/dependencies/ios-simulator-arm64/importer
+          key: ${{ steps.imp.outputs.cache-primary-key }}
+
+      - name: Importer library for the application (Simulator)
+        timeout-minutes: 15
+        run: firmarium/ci/build-importer-apple.sh ios-simulator
+
       - name: Build the Simulator Android runtime and stage the system image
         timeout-minutes: 90
         run: |
@@ -287,34 +321,27 @@ jobs:
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-boot.xcresult" \
             EXCLUDED_ARCHS=x86_64
 
-      - name: Importer (Homebrew codecs, for the round trip)
-        timeout-minutes: 20
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          brew install ninja brotli zstd
-          cmake -S firmarium/importer -B .build/importer -G Ninja -DBUILD_TESTING=OFF \
-            -DCMAKE_PREFIX_PATH="$(brew --prefix)"
-          cmake --build .build/importer --target firmarium-import
-
-      - name: Stage a round-trip Path T release as an unsigned proof
-        timeout-minutes: 20
+      # The application imports the base release's own partitions as a
+      # firmware ZIP (firmarium_import, then firmarium_assemble_path_t on the
+      # system it carries), and the next launch boots the imported system.
+      - name: Firmware ZIP of the base release
+        timeout-minutes: 10
         run: |
           BASE=".build/android/releases/$(sed -n "s/^LINEAGE24_ACCEPTED_DIRECTORY_NAME='\(.*\)'$/\1/p" android/lineage-24/metadata/accepted-release.env)"
-          firmarium/ci/roundtrip-path-t.sh "$PWD/$BASE" "$RUNNER_TEMP/path-t-release" \
-            "$PWD/.build/importer/firmarium-import" "$RUNNER_TEMP/roundtrip"
-          rm -rf .build/andarium-system
-          Andarium/scripts/stage-system-image.py --release "$RUNNER_TEMP/path-t-release" --unsigned-proof
+          firmarium/ci/firmware-zip.sh "$PWD/$BASE" "$RUNNER_TEMP/firmware.zip"
+          ls -l "$RUNNER_TEMP/firmware.zip"
 
-      - name: First start boots the Path T release (NoGoogleNoticeUITests)
-        timeout-minutes: 90
+      - name: The application imports the firmware and boots it (FirmwareImportUITests)
+        timeout-minutes: 120
+        env:
+          TEST_RUNNER_FIRMARIUM_IMPORT_FIRMWARE: ${{ runner.temp }}/firmware.zip
         run: |
           xcodebuild test -project Andarium/Andarium.xcodeproj -scheme Andarium \
             -destination "platform=iOS Simulator,id=$SIMULATOR" \
-            -only-testing:AndariumUITests/NoGoogleNoticeUITests/testAFirstStartShowsThePanelAndTheBootEndsWithoutIt \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-path-t.xcresult" \
+            -only-testing:AndariumUITests/FirmwareImportUITests/testAnImportedFirmwareBootsToTheEndOfItsFirstStart \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/simulator-import.xcresult" \
             EXCLUDED_ARCHS=x86_64
+          rm -f "$RUNNER_TEMP/firmware.zip"
 
       - name: Download the ext4 system bundle
         uses: actions/download-artifact@v6
@@ -348,7 +375,7 @@ jobs:
           name: simulator-boot-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/simulator-boot.xcresult
-            ${{ runner.temp }}/simulator-path-t.xcresult
+            ${{ runner.temp }}/simulator-import.xcresult
             ${{ runner.temp }}/simulator-path-t-ext4.xcresult
           retention-days: 7
           if-no-files-found: warn

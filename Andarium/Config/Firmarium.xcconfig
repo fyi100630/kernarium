@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The Firmarium importer (firmarium/importer) in the Andarium application
+// target: its C interface through the bridging header, and its static library
+// for the SDK being built, which firmarium/ci/build-importer-apple.sh writes
+// under .build/firmarium-importer/<platform name> (the importer, zstd and
+// liblzma in one archive) before Xcode builds. zlib, bzip2 and Compression
+// come from the SDK. Other targets link nothing of it.
+
+FIRMARIUM_IMPORTER_LIBRARY_DIR = $(SRCROOT)/../.build/firmarium-importer/$(PLATFORM_NAME)
+FIRMARIUM_IMPORTER_LDFLAGS_Andarium = -L$(FIRMARIUM_IMPORTER_LIBRARY_DIR) -lfirmarium -lz -lbz2 -lcompression -lc++
+
+HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/../firmarium/importer/include
+OTHER_LDFLAGS = $(inherited) $(FIRMARIUM_IMPORTER_LDFLAGS_$(TARGET_NAME))
