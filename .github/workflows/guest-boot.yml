@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Evaluate booting the accepted Android 17 guest on a standard macOS runner:
+# the macos-android17 product boots it with a windowless (offscreen) display
+# through tools/boot_android.py, and the job waits for sys.boot_completed
+# under a hard deadline, then collects a screenshot, logcat and the kernel
+# log. No secret is used.
+name: guest-boot
+
+on:
+  workflow_dispatch:
+    inputs:
+      boot_minutes:
+        description: Deadline for sys.boot_completed, in minutes
+        required: true
+        default: "15"
+  push:
+    branches: [firmarium/main]
+    paths:
+      - .github/workflows/guest-boot.yml
+      - firmarium/ci/guest-boot.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guest-boot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    runs-on: xcode-27
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Runner set-up
+        timeout-minutes: 40
+        uses: ./.github/actions/macos-setup
+
+      - name: Fetch accepted upstream prebuilts
+        timeout-minutes: 40
+        run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
+
+      - name: Restore macOS dependency prefixes
+        id: deps
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            .build/dependencies/macos-arm64-27
+            .build/dependencies/apple-gpu-vulkan-experiment/macos-*
+          key: deps-macos-gpu-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/softfloat/**', 'dependencies/kosmickrisp-spirv/**', 'tools/rootfs/vulkan/patches/**') }}
+
+      - name: Prepare and build the macos and macOS GPU prefixes
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 150
+        run: |
+          dependencies/prepare.sh --product macos
+          dependencies/build.sh --jobs 3
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform macos --jobs 3
+
+      - name: Save macOS dependency prefixes
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            .build/dependencies/macos-arm64-27
+            .build/dependencies/apple-gpu-vulkan-experiment/macos-*
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Build the macOS Android launcher
+        timeout-minutes: 60
+        run: |
+          cmake --preset macos-android17
+          cmake --build --preset macos-android17
+
+      - name: adb
+        timeout-minutes: 10
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/platform-tools/adb" ]; then
+            echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          else
+            curl --fail --location --silent --show-error --max-time 600 \
+              -o "$RUNNER_TEMP/pt.zip" https://dl.google.com/android/repository/platform-tools-latest-darwin.zip
+            unzip -q "$RUNNER_TEMP/pt.zip" -d "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/platform-tools" >> "$GITHUB_PATH"
+          fi
+
+      - name: Boot to sys.boot_completed
+        timeout-minutes: 45
+        env:
+          BOOT_MINUTES: ${{ inputs.boot_minutes || '15' }}
+        run: firmarium/ci/guest-boot.sh "$RUNNER_TEMP/guest-boot" "$BOOT_MINUTES"
+
+      - name: Upload boot evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: guest-boot-${{ github.run_number }}
+          path: ${{ runner.temp }}/guest-boot
+          retention-days: 7
+          if-no-files-found: warn

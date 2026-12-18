@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The ordinary host check (cmake --workflow --preset check-unit) on a
+# standard arm64 macOS runner, with the macos dependency prefix cached. Runs
+# when host, kernel-contract or dependency sources change. No secret is used.
+name: apple-ci
+
+on:
+  push:
+    branches: ["firmarium/**"]
+    paths:
+      - .github/workflows/apple-ci.yml
+      - .github/actions/**
+      - darwin/**
+      - kernel/**
+      - dependencies/**
+      - cmake/**
+      - tests/**
+      - tools/**
+      - scripts/**
+      - Kernarium/Runtime/**
+      - CMakeLists.txt
+      - CMakePresets.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-unit:
+    runs-on: xcode-27
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Runner set-up
+        timeout-minutes: 40
+        uses: ./.github/actions/macos-setup
+
+      - name: Restore macos dependency prefix
+        id: deps
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/dependencies/macos-arm64-27
+          key: deps-macos-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/softfloat/**') }}
+
+      - name: Prepare and build the macos prefix
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 120
+        run: |
+          dependencies/prepare.sh --product macos
+          dependencies/build.sh --jobs 3
+
+      - name: Save macos dependency prefix
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .build/dependencies/macos-arm64-27
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: check-unit
+        timeout-minutes: 150
+        run: cmake --workflow --preset check-unit
+
+      - name: Disk
+        if: always()
+        run: df -h /

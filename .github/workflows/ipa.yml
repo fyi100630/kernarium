@@ -22,13 +22,25 @@ on:
         description: Home Screen name
         required: true
         default: Firmarium
-  # Bring-up only: builds every non-documentation push before firmarium/main
-  # is the default branch (workflow_dispatch needs the file there).
+  # Bring-up only: builds a push that changes what goes into the app before
+  # firmarium/main is the default branch (workflow_dispatch needs it there).
   push:
     branches: [firmarium/main]
-    paths-ignore:
-      - docs/**
-      - "**.md"
+    paths:
+      - .github/workflows/ipa.yml
+      - .github/actions/**
+      - firmarium/ci/**
+      - Andarium/**
+      - GuestHost/**
+      - Kernarium/**
+      - darwin/**
+      - kernel/**
+      - android/**
+      - dependencies/**
+      - scripts/**
+      - cmake/**
+      - CMakeLists.txt
+      - CMakePresets.json
 
 permissions:
   contents: read
@@ -38,13 +50,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  XCODE_APP: /Applications/Xcode_27.2.app
   VERSION: ${{ inputs.version || '0.0.1' }}
   BUNDLE_ID: ${{ inputs.bundle_id || 'dev.firmarium.app' }}
   DISPLAY_NAME: ${{ inputs.display_name || 'Firmarium' }}
   BUILD_NUMBER: ${{ github.run_number }}
-  HOMEBREW_NO_AUTO_UPDATE: "1"
-  HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
 jobs:
   ipa:
@@ -56,52 +65,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Runner facts
-        run: |
-          set -x
-          sw_vers
-          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-          df -h /
-          ls -d /Applications/Xcode*.app
-
-      - name: Free disk space (other Xcode versions)
-        timeout-minutes: 15
-        run: |
-          for x in /Applications/Xcode_27.app /Applications/Xcode_27.1.app /Applications/Xcode_27.3_Release_Candidate.app; do
-            [ -e "$x" ] && [ ! -L "$x" ] && sudo rm -rf "$x" || true
-          done
-          df -h /
-
-      - name: Select Xcode 27.2
-        run: |
-          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-
-      - name: Metal Toolchain
-        timeout-minutes: 20
-        run: xcodebuild -downloadComponent MetalToolchain
-
-      - name: Host build tools
-        timeout-minutes: 20
-        run: |
-          # Homebrew's Python links Homebrew's current liblzma, which decodes
-          # the release's xz members (setup-python's build refused them).
-          brew install python@3.13 xz autoconf automake libtool gettext gperf groff make
-          PY="$(brew --prefix python@3.13)/bin"
-          export PATH="$PY:$PATH"
-          echo "$PY" >> "$GITHUB_PATH"
-          echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
-          python3.13 -c 'import lzma, sys; print(sys.version, lzma.is_check_supported(lzma.CHECK_SHA256))'
-          ln -sf "$PY/python3.13" "$PY/python3"
-          python3.13 -m venv .build/gpu-tools-venv
-          .build/gpu-tools-venv/bin/pip install --quiet meson mako pyyaml packaging
-          .build/gpu-tools-venv/bin/meson --version
-          # Patch series are applied with git am, which needs an identity; it
-          # stays on the runner and reaches no commit of this repository.
-          git config --global user.name "firmarium-ci"
-          git config --global user.email "firmarium-ci@users.noreply.github.com"
+      - name: Runner set-up
+        timeout-minutes: 40
+        uses: ./.github/actions/macos-setup
 
       # Early, so a problem with the prebuilts shows before the long builds.
       - name: Fetch accepted upstream prebuilts
