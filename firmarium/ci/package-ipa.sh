@@ -12,7 +12,7 @@
 set -eu
 [ "$#" -eq 6 ] || { echo "usage: package-ipa.sh APP OUTPUT.ipa BUNDLE_ID DISPLAY_NAME VERSION BUILD" >&2; exit 2; }
 APP_IN=$1 OUT=$2 BUNDLE_ID=$3 NAME=$4 VERSION=$5 BUILD=$6
-HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 WORK=$(mktemp -d "${RUNNER_TEMP:-/tmp}/firmarium-ipa.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/Payload"

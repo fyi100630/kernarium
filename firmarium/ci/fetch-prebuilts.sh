@@ -8,7 +8,7 @@
 #
 # usage: firmarium/ci/fetch-prebuilts.sh DOWNLOAD_DIR
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd -P)
 DL=${1:?usage: fetch-prebuilts.sh DOWNLOAD_DIR}
 TAG=$(cat "$ROOT/firmarium/ci/upstream-release-tag.txt")
 BASE="https://github.com/imxieyi/Kernarium/releases/download/$TAG"
