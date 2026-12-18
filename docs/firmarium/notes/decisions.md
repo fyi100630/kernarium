@@ -46,3 +46,12 @@
 - 問題：【事實】`scripts/audit-source-tree.cmake` 的 architecture audit 只允許根目錄有 `AGENTS.md`、`CLAUDE.md`、`README.md`，第二次 `ipa` run（50272773333）因 `NOTICE.md`、`Firmarium-PROMPT.md` 失敗。
 - 選項：把兩個檔案移進 `docs/firmarium/`；擴充 audit 的 allowlist。
 - 選擇：擴充 allowlist（只加這兩個檔名），與 AGENTS.md 的 fork override 一致，符合專案 prompt 的 repo 結構。`linux-ci` 同時跑這個 audit，提早抓到。
+
+## D11 Importer 的解壓與相依（2026-12-18，已定）
+- 選項：Linux 與 Apple 都用系統函式庫；新增進 `dependencies/` 的 verified prefix；自寫解碼器。
+- 選擇：LZ4（block 與 frame）自己寫（EROFS 需要部分解碼，而且 Apple 的 `libcompression` 沒有對應的部分解碼）；zlib、bzip2、liblzma、brotli、zstd 在 Linux 獨立建置時用系統函式庫（`find_package`／明確的 `find_library`，不用 pkg-config）。Apple 建置（Phase 1 後段）改用 `libcompression`（zlib、LZMA、brotli）與 SDK 的 libz／libbz2，zstd 需另外評估。
+- 理由：【事實】真實的 Android 17（Andarium release r39）四個 EROFS 分區都只用 zstd（`available_compr_algs=0x8`），所以 zstd 是必要的，不是選配。
+
+## D12 Path 建議的判斷（2026-12-18，暫定）
+- 選擇：Treble + arm64 + API ≥ 36 → `T`；其他 ARM → `L`；非 ARM → `unsupported`；讀不到 build.prop → `unknown`。
+- 理由：見 `01-feasibility.md` §5；API 36 的界線在 Phase 2 實測後調整。

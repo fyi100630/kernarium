@@ -13,11 +13,48 @@ iOS app (Andarium-derived UI: firmware library, import, per-firmware VM)
       └─ Path L (legacy): the firmware's own userspace + shims
 ```
 
+## Importer
+
+`firmarium/importer` is a C++20 library and the `firmarium-import` CLI
+(`firmarium-fs` inspects ext4 and EROFS images with the same readers). It
+unwraps, in any nesting: ZIP (recovery and OTA packages, factory image ZIPs),
+tar and Odin `.tar.md5`, gzip, xz, bzip2, lz4 and zstd streams, Android sparse
+images, super images (slot 0's LP metadata), full A/B `payload.bin`, and block
+OTAs (`*.transfer.list` with `*.new.dat[.br]`). Incremental OTAs are refused.
+It reads ext4 and EROFS (LZ4, MicroLZMA, DEFLATE and zstd pclusters) for
+`build.prop` and init rc files, and boot images for their ramdisk rc files.
+
+Standalone build and tests (Linux):
+
+```sh
+cmake -S firmarium/importer -B build -G Ninja && cmake --build build && ctest --test-dir build
+```
+
 ## Guest Bundle
 
-Defined in Phase 1. It will hold the partition images, a `build.prop` summary
-(Android version, SDK, ABI, Treble), the suggested path (T or L) and, for
-Path L, the start plan parsed from the init rc files.
+A directory the importer creates (it refuses an existing one and removes its
+own partial output on failure):
+
+- `bundle.json`, schema 1:
+  - `source`: the firmware file's name, size and the formats unwrapped;
+  - `android`: release, SDK, fingerprint, brand/manufacturer/model/device,
+    security patch, ABIs, Treble, dynamic partitions, system-as-root;
+  - `path`: `suggested` (`T`, `L`, `unsupported` or `unknown`) and `reasons`;
+  - `partitions`: name, file, bytes, SHA-256 and file system (`ext4`,
+    `erofs`, `boot-image` or `none`) of each image placed;
+  - `skipped_partitions`: partitions the firmware has that a guest does not
+    use (modem, bootloader, userdata and the like);
+  - `start_plan`: the init services (argv, classes, user, oneshot, disabled,
+    declaring file) and `on` triggers of the system, vendor, odm, system_ext
+    and product rc files and the boot ramdisks;
+  - `notes`: partitions whose contents could not be read.
+- `partitions/<name>.img`: raw (unsparsed) images of `system`, `system_ext`,
+  `product`, `vendor`, `odm`, the `*_dlkm` partitions, `boot`, `init_boot`,
+  `vendor_boot` and `recovery`, whichever the firmware has.
+
+The suggested path is `T` for a Treble arm64 system of API 36 or later (it
+runs on the Andarium vendor), `L` for every other ARM system, `unsupported`
+for a non-ARM one.
 
 ## CI
 
