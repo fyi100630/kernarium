@@ -7,7 +7,8 @@
 - Phase：**0 完成；使用者要求先不做實機測試、把不需要 iPhone 的工作全部做完**（2026-12-18），所以 Phase 1 的 importer 與 Phase 2 的工具先做，Gate 0 實機延後。
 - 工作 branch：`firmarium/main`。
 - Gate 0 IPA：`ipa` run 50276255378，artifact `firmarium-v0.0.1-build4-ipa`（bundle ID `dev.firmarium.app`，名稱 Firmarium，2026-12-25 到期）。
-- 下一步：app 內匯入與診斷匯出已在 Simulator 驗證（見「續五」）；device 版 IPA 的編譯待 `ipa` run 拿到 runner。之後需要實機或使用者決定的事見 Gate 0 待辦。需要實機或使用者決定的事見 Gate 0 待辦。
+- 下一步：不需實機的工作已做完（見「續五」）。接下來需要使用者：Gate 0 實機、Gate 1 的韌體來源、bundle ID 確認。
+- 最新 IPA：`ipa` run 50355900343，`firmarium-v0.0.1-build15-ipa`（含 app 內匯入與 Share diagnostics）與 `firmarium-v0.0.1-build15-path-t-proof-ipa`，2026-12-25 到期。需要實機或使用者決定的事見 Gate 0 待辦。
 
 ## 2026-12-18 session 1
 
@@ -97,4 +98,4 @@
 5. 【事實】apple-ci run 50347787203 的 `check-unit` 在聯集 baseline 下通過。
 
 注意：
-- 【事實】`xcode-27` 的 job 常因為「The job was not acquired by Runner of type hosted even after multiple attempts」在排隊 15 分鐘後被取消（ipa 50351738983、50355900343 兩次）；同一時間大多只分到一台 macOS runner。push 時避免同時觸發多個 macOS workflow。
+- 【事實】`xcode-27` 的 job 常因為「The job was not acquired by Runner of type hosted even after multiple attempts」在排隊 15 分鐘後被取消（ipa 50351738983、50355900343 兩次）；同一時間大多只分到一台 macOS runner。push 時避免同時觸發多個 macOS workflow。6. 【事實】`ipa` run 50355900343（第 3 次嘗試才拿到 runner）：device 版 Release archive 連結 `libfirmarium.a`（arm64）成功，上游的 `check-embedded-artifacts`、`check-release-archive` 都通過；artifact `firmarium-v0.0.1-build15-ipa`（1,273,844,550 B）與 proof IPA（1,277,838,291 B）。

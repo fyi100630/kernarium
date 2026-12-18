@@ -53,6 +53,8 @@
 
 ## 在 app 裡匯入韌體（Gate 1 之後才用）
 
+【事實】從 `ipa` run 50355900343（artifact `firmarium-v0.0.1-build15-ipa`，2026-12-25 前有效）起的 IPA 都有這個功能。
+
 1. 把韌體檔（例如 GSI 的 `system.img`、OTA／recovery ZIP、`payload.bin`、`super.img`、Odin `.tar.md5`、factory `.tgz`）從電腦傳到 iPhone 的「檔案」app。
 2. 打開 app。如果已經有虛擬機器，先在首頁的 Profiles 建一個新的 profile，選它為下次啟動，再關掉 app 重開，讓畫面停在「No virtual machine yet」。
 3. 按「Import Android firmware」（繁中介面是「匯入Android韌體」），選剛剛那個檔案。【事實】選取時「檔案」會先複製一份到 app 裡（copy 模式，`Shared/CopyDocumentPicker.swift`），所以手機需要大約韌體大小的兩到三倍剩餘空間。
