@@ -48,3 +48,16 @@
 
 - 【事實】兩個 artifact：`firmarium-v0.0.1-build13-ipa`（1,273,568,806 B）與 `firmarium-v0.0.1-build13-path-t-proof-ipa`（1,277,521,300 B），都保留到 2026-12-25。
 - 【事實】proof 的部分（Homebrew importer、round trip、stage、Debug archive、打包、上傳）從 17:29 到 17:35，大約多 6 分鐘；兩個 app 都通過 `codesign --verify --deep --strict`。
+
+## guest-boot simulator 加 app 內匯入（2026-12-18，run 50355900321，成功）
+
+| 步驟 | 時間 |
+|---|---|
+| runner set-up + 預建產物 | 約 7 分 |
+| ios-importer prefix（Simulator，第一次建置）+ importer 函式庫 | 1 分 |
+| Simulator runtime + stage | 4 分 |
+| 開 Simulator | 9 分 |
+| 上游 release 第一次開機（含 Xcode 建置） | 22 分（測試 331 秒） |
+| app 內匯入 + 重開 + 第一次開機 | 10 分（測試 436 秒） |
+| ext4 Path T stage + 第一次開機 | 11 分（測試 491 秒） |
+| 合計 | 約 63 分 |

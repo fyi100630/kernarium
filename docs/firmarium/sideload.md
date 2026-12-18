@@ -51,6 +51,17 @@
 - 【事實】proof 的 release ID 和上游的 AOT 不同，所以 AOT 不會啟用，全部走 engine（`darwin/cpu/arm64/aot/aot_runtime.cpp` 的 `select`）。【推測】開機會比正式版慢。
 - 安裝與操作步驟同 Gate 0；要回傳的東西也一樣，另外要記下 app 顯示的系統版本（應以 `unsigned-proof-firmarium-` 開頭）。
 
+## 在 app 裡匯入韌體（Gate 1 之後才用）
+
+1. 把韌體檔（例如 GSI 的 `system.img`、OTA／recovery ZIP、`payload.bin`、`super.img`、Odin `.tar.md5`、factory `.tgz`）從電腦傳到 iPhone 的「檔案」app。
+2. 打開 app。如果已經有虛擬機器，先在首頁的 Profiles 建一個新的 profile，選它為下次啟動，再關掉 app 重開，讓畫面停在「No virtual machine yet」。
+3. 按「Import Android firmware」（繁中介面是「匯入Android韌體」），選剛剛那個檔案。【事實】選取時「檔案」會先複製一份到 app 裡（copy 模式，`Shared/CopyDocumentPicker.swift`），所以手機需要大約韌體大小的兩到三倍剩餘空間。
+4. 等卡片顯示「Firmware imported」。【事實】匯入會保留至少 1 GiB 的剩餘空間（`LiveFirmwareImporter.reserveBytes`），空間不夠時會失敗，並說明原因。
+5. 關掉 app 再打開，按「Set up virtual machine」→「Create」→「Start and set up」。
+6. 【事實】目前只支援 Path T：Android 16 以上（SDK ≥ 36）、arm64、Treble 的 system。其他韌體會被拒絕，卡片上會顯示 importer 的英文原因。
+
+開不了機時：在停止後的畫面按「Share diagnostics」（分享診斷資料），存到「檔案」後把 zip 交給學姊。zip 裡有 host 端的開機紀錄（含 kernel console 的最後一段）、失敗畫面上的報告、匯入紀錄；app 的容器路徑已經遮掉（`BugReportAttachments`）。【推測】韌體的檔名會出現在匯入紀錄裡，介意的話先改檔名再匯入。
+
 ## JIT（選用）
 【事實】上游側載版支援透過 StikDebug 的實驗性 JIT，IPA 帶 `get-task-allow`（上游 README Sideloading 段；本專案 IPA 也帶）。【推測】StikDebug 在 iOS 27.2.1 上是否可用未知；本專案以直譯器模式為基準，Gate 0 不需要測 JIT。
 

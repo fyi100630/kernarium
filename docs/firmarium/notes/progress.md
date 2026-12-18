@@ -7,7 +7,7 @@
 - Phase：**0 完成；使用者要求先不做實機測試、把不需要 iPhone 的工作全部做完**（2026-12-18），所以 Phase 1 的 importer 與 Phase 2 的工具先做，Gate 0 實機延後。
 - 工作 branch：`firmarium/main`。
 - Gate 0 IPA：`ipa` run 50276255378，artifact `firmarium-v0.0.1-build4-ipa`（bundle ID `dev.firmarium.app`，名稱 Firmarium，2026-12-25 到期）。
-- 下一步（不需實機）：app 內匯入（Phase 2 第 2 項）。設計見下方「續四」。之後是開不了機時的診斷匯出（Phase 3 UI）。需要實機或使用者決定的事見 Gate 0 待辦。
+- 下一步：app 內匯入與診斷匯出已在 Simulator 驗證（見「續五」）；device 版 IPA 的編譯待 `ipa` run 拿到 runner。之後需要實機或使用者決定的事見 Gate 0 待辦。需要實機或使用者決定的事見 Gate 0 待辦。
 
 ## 2026-12-18 session 1
 
@@ -86,3 +86,15 @@
 - 匯入的 release 放在 profile 資料夾的 `firmarium-system/`；`AppEntry.makeModel` 在該 profile 有這個資料夾時用它，取代 bundle 內的 `andarium-system`。
 - 匯入流程：建立新 profile → `firmarium_import` 到 profile 內的暫存 bundle → `firmarium_assemble_path_t`（base 是 app bundle 的 `andarium-system`）→ 刪掉暫存 bundle → 選為下次啟動。
 - importer 的 iOS／Simulator 靜態函式庫由 CI 先建（`ios-importer` prefix），Andarium target 以 xcconfig 連結。
+
+## 2026-12-18 session 1（續五）：app 內匯入通過 Simulator 開機
+
+完成：
+1. 【事實】歡迎畫面（還沒設定虛擬機器時）新增「Import Android firmware」（`Shared/FirmwareImport.swift`、`Live/FirmwareImporter.swift`）：「檔案」以 copy 模式交出檔案 → `firmarium_import` → `firmarium_assemble_path_t`（base 是 app 內的 `andarium-system`）→ 放到該虛擬機器 guest 資料夾的 `firmarium-system/`；下次啟動 `AppEntry.makeModel` 就用它。字串補齊六種語言，`localization.py check` 通過。
+2. 【事實】importer 以 `Andarium/Config/Firmarium.xcconfig` 連結進 Andarium target；`firmarium/ci/build-importer-apple.sh` 從 verified 的 `ios-importer` prefix 建 Simulator／device 版函式庫。
+3. 【事實】guest-boot run 50355900321（commit 5b49455）：Simulator 上三次第一次開機都通過。上游 release 331 秒；`FirmwareImportUITests` 在 app 裡匯入 1,078,907,504 bytes 的韌體 ZIP（上游自己的四個分區）、重開 app、設定並開到第一次開機結束，共 436 秒；ext4 Path T 491 秒。
+4. 【事實】停止畫面新增「Share diagnostics」：一個 zip，內容是 `BugReportAttachments` 的 host 紀錄（含開機 console）、失敗畫面的報告、entitlement、匯入紀錄（`firmarium-import.log`、bundle 與 Path T 紀錄），透過分享選單存到「檔案」。【事實】Simulator 編譯通過；【推測】還沒有 UI 測試實際按過這個按鈕。
+5. 【事實】apple-ci run 50347787203 的 `check-unit` 在聯集 baseline 下通過。
+
+注意：
+- 【事實】`xcode-27` 的 job 常因為「The job was not acquired by Runner of type hosted even after multiple attempts」在排隊 15 分鐘後被取消（ipa 50351738983、50355900343 兩次）；同一時間大多只分到一台 macOS runner。push 時避免同時觸發多個 macOS workflow。
