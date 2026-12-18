@@ -87,14 +87,14 @@ jobs:
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 90
         run: |
-          dependencies/prepare.sh --product ios-network
+          firmarium/ci/retry.sh dependencies/prepare.sh --product ios-network
           dependencies/build-ios-network.sh --platform ios --jobs 3
 
       - name: Prepare and build apple-gpu-vulkan-experiment (iOS device)
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 180
         run: |
-          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          firmarium/ci/retry.sh dependencies/prepare.sh --product apple-gpu-vulkan-experiment
           dependencies/build-apple-gpu.sh --platform ios --jobs 3
 
       # Saved right away, so a later failing step does not lose the prefixes.
@@ -109,7 +109,7 @@ jobs:
 
       - name: Prepare andarium-accessibility (Acknowledgements inputs)
         timeout-minutes: 30
-        run: dependencies/prepare.sh --product andarium-accessibility
+        run: firmarium/ci/retry.sh dependencies/prepare.sh --product andarium-accessibility
 
       - name: Disk after dependencies
         run: df -h /

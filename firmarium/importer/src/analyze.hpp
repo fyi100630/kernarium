@@ -46,7 +46,7 @@ struct Summary {
 	bool treble = false;
 	bool dynamicPartitions = false;
 	bool systemAsRoot = false;
-	std::string suggestedPath; // "T", "L" or "unsupported"
+	std::string suggestedPath; // "T", "L", "unsupported" or "unknown"
 	std::vector<std::string> reasons;
 };
 

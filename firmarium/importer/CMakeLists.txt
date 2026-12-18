@@ -65,6 +65,12 @@ add_executable(firmarium-import tools/firmarium-import.cpp)
 target_compile_options(firmarium-import PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(firmarium-import PRIVATE firmarium_importer)
 
+# Inspects ext4 and EROFS images with the importer's readers.
+add_executable(firmarium-fs tools/firmarium-fs.cpp)
+target_compile_options(firmarium-fs PRIVATE -Wall -Wextra -Werror)
+target_include_directories(firmarium-fs PRIVATE src)
+target_link_libraries(firmarium-fs PRIVATE firmarium_importer)
+
 include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)

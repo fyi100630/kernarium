@@ -19,6 +19,7 @@ on:
     paths:
       - .github/workflows/guest-boot.yml
       - firmarium/ci/guest-boot.sh
+      - firmarium/ci/retry.sh
 
 permissions:
   contents: read
@@ -44,32 +45,48 @@ jobs:
         timeout-minutes: 40
         run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
 
-      - name: Restore macOS dependency prefixes
+      # The macos prefix shares apple-ci's cache entry.
+      - name: Restore macos dependency prefix
         id: deps
         uses: actions/cache/restore@v5
         with:
-          path: |
-            .build/dependencies/macos-arm64-27
-            .build/dependencies/apple-gpu-vulkan-experiment/macos-*
-          key: deps-macos-gpu-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/softfloat/**', 'dependencies/kosmickrisp-spirv/**', 'tools/rootfs/vulkan/patches/**') }}
+          path: .build/dependencies/macos-arm64-27
+          key: deps-macos-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/softfloat/**') }}
 
-      - name: Prepare and build the macos and macOS GPU prefixes
+      - name: Prepare and build the macos prefix
         if: steps.deps.outputs.cache-hit != 'true'
-        timeout-minutes: 150
+        timeout-minutes: 120
         run: |
-          dependencies/prepare.sh --product macos
+          firmarium/ci/retry.sh dependencies/prepare.sh --product macos
           dependencies/build.sh --jobs 3
-          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
-          dependencies/build-apple-gpu.sh --platform macos --jobs 3
 
-      - name: Save macOS dependency prefixes
+      - name: Save macos dependency prefix
         if: steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: |
-            .build/dependencies/macos-arm64-27
-            .build/dependencies/apple-gpu-vulkan-experiment/macos-*
+          path: .build/dependencies/macos-arm64-27
           key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Restore macOS GPU dependency prefix
+        id: gpu
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/macos-*
+          key: deps-macos-gpu-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/kosmickrisp-spirv/**', 'tools/rootfs/vulkan/patches/**') }}
+
+      - name: Prepare and build the macOS GPU prefix
+        if: steps.gpu.outputs.cache-hit != 'true'
+        timeout-minutes: 120
+        run: |
+          firmarium/ci/retry.sh dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform macos --jobs 3
+
+      - name: Save macOS GPU dependency prefix
+        if: steps.gpu.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/macos-*
+          key: ${{ steps.gpu.outputs.cache-primary-key }}
 
       - name: Build the macOS Android launcher
         timeout-minutes: 60

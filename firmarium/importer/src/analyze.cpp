@@ -183,8 +183,13 @@ Summary summarize(const Properties &system, const Properties &vendor, bool syste
 	const auto has = [&](const char *abi) { return std::find(s.abis.begin(), s.abis.end(), abi) != s.abis.end(); };
 	const bool arm64 = has("arm64-v8a");
 	const bool arm = arm64 || has("armeabi-v7a") || has("armeabi");
+	if (s.sdk == 0 && s.abis.empty()) {
+		s.suggestedPath = "unknown";
+		s.reasons.push_back("no build.prop was read, so neither the Android version nor the ABIs are known");
+		return s;
+	}
 	if (s.sdk == 0)
-		s.reasons.push_back("the Android version is unknown: no build.prop was read");
+		s.reasons.push_back("the Android version is unknown");
 	if (!arm) {
 		s.suggestedPath = "unsupported";
 		s.reasons.push_back("the system is not built for ARM (ABIs: " + abis + ")");

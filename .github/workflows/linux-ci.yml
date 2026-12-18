@@ -70,3 +70,32 @@ jobs:
           if command -v shellcheck >/dev/null; then
             find firmarium -name '*.sh' -print0 | xargs -0 -r shellcheck
           fi
+
+  importer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build dependencies and fixture tools
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build zlib1g-dev libbz2-dev liblzma-dev libbrotli-dev \
+            libzstd-dev e2fsprogs erofs-utils android-sdk-libsparse-utils brotli lz4
+
+      - name: Build (GCC)
+        timeout-minutes: 10
+        run: |
+          cmake -S firmarium/importer -B build-gcc -G Ninja -DCMAKE_CXX_COMPILER=g++
+          cmake --build build-gcc
+
+      - name: Build (Clang)
+        timeout-minutes: 10
+        run: |
+          cmake -S firmarium/importer -B build-clang -G Ninja -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-clang
+
+      - name: Unit and fixture tests
+        timeout-minutes: 15
+        run: ctest --test-dir build-clang --output-on-failure --timeout 600
