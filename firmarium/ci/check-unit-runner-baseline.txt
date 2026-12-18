@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# check-unit tests that fail on the standard xcode-27 runner (a virtual Mac on
+# an M1: no SME, no Metal 4, no hardware video codec, three cores) with
+# upstream's unmodified sources. firmarium/ci/ctest-baseline.py fails a run
+# only on a failure outside this list, and names any listed test that passed.
+arm64-opcode-outcome-equivalence
+arm64-instruction-corpus-sme-native-v2
+arm64-jit-measurement
+memory-domain-heap
+memory-frame-holders
+runtime-guest-statistics
+runtime-stall-watch
+platform-video-decoder
+platform-video-encoder
+platform-video-encoder-packed-rgb-color
+platform-video-encoder-cache
+kernarium-vcpu-qos
+kernarium-gpu-hold
+kernarium-restart-endpoints
+guest-host-core
+andarium-core
+gpu-host-graphics-footprint

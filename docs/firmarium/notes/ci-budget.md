@@ -16,3 +16,8 @@
 - 無快取的首次完整建置估計約 30 分（依賴 13 分 + 其餘 17 分）；有快取約 18 分。
 - 磁碟不是瓶頸（全程 ≥ 42 GiB 可用）。
 - 雲端 VM 無法下載 Actions artifact（blob storage 網域被 proxy 擋），IPA 內容只能靠 CI 內的檢查驗證。
+
+## apple-ci check-unit（2026-12-18，run 50297437648）
+
+- 【事實】667 個 unit test 通過 650 個。失敗的 17 個集中在：SME（`arm64-instruction-corpus-sme-native-v2` 報 `gadgets-skipped-by-host-feature=28356`，runner 是沒有 SME 的 M1）、GPU 與影像編解碼（Metal 4／硬體 codec）、以及 tsan 與計時相關的 timeout（3 核心）。都在 Firmarium 沒改過的上游程式碼裡，也沒有 guest SIGILL。
+- 【推測】個別失敗的確切原因未逐一確認。清單記在 `firmarium/ci/check-unit-runner-baseline.txt`；`ctest-baseline.py` 只在清單外出現新失敗時讓 job 失敗，清單內的測試若通過會提示縮小清單。

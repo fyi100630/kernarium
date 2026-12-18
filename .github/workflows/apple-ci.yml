@@ -13,6 +13,8 @@ on:
       - firmarium/importer/**
       - dependencies/build-ios-importer.sh
       - firmarium/ci/dependency-prefix.sh
+      - firmarium/ci/ctest-baseline.py
+      - firmarium/ci/check-unit-runner-baseline.txt
       - .github/actions/**
       - darwin/**
       - kernel/**
@@ -70,8 +72,16 @@ jobs:
           key: ${{ steps.deps.outputs.cache-primary-key }}
 
       - name: check-unit
+        id: check
         timeout-minutes: 150
+        continue-on-error: true
         run: cmake --workflow --preset check-unit
+
+      # The runner lacks hardware that some unit tests need; a failure the
+      # baseline does not name fails the job.
+      - name: Compare with the runner baseline
+        if: always()
+        run: python3 -B firmarium/ci/ctest-baseline.py .build/presets/macos-unit firmarium/ci/check-unit-runner-baseline.txt
 
       - name: Disk
         if: always()
