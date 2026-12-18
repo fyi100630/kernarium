@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # check-unit tests that fail on the standard xcode-27 runner (a virtual Mac on
 # an M1: no SME, no Metal 4, no hardware video codec, three cores) with
-# upstream's unmodified sources. firmarium/ci/ctest-baseline.py fails a run
-# only on a failure outside this list, and names any listed test that passed.
+# upstream's unmodified sources: the union over runs, as some of them fail only
+# in some runs (timing, camera, audio). firmarium/ci/ctest-baseline.py fails a
+# run only on a failure outside this list, and names any listed test that
+# passed; drop a test only once it passes run after run.
 arm64-opcode-outcome-equivalence
 arm64-instruction-corpus-sme-native-v2
 arm64-jit-measurement
@@ -20,3 +22,8 @@ kernarium-restart-endpoints
 guest-host-core
 andarium-core
 gpu-host-graphics-footprint
+# Intermittent on the runner (apple-ci 50307601626):
+camera-background-video
+kernarium-loader-audio-activity
+platform-video-encoder-recovery
+vhost-user-request-gate-quiet

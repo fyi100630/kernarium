@@ -20,6 +20,7 @@
 ## apple-ci check-unit（2026-12-18，run 50297437648）
 
 - 【事實】667 個 unit test 通過 650 個。失敗的 17 個集中在：SME（`arm64-instruction-corpus-sme-native-v2` 報 `gadgets-skipped-by-host-feature=28356`，runner 是沒有 SME 的 M1）、GPU 與影像編解碼（Metal 4／硬體 codec）、以及 tsan 與計時相關的 timeout（3 核心）。都在 Firmarium 沒改過的上游程式碼裡，也沒有 guest SIGILL。
+- 【事實】第三次 run（50307601626）失敗 19 個：其中 4 個不在前兩次（camera-background-video、kernarium-loader-audio-activity、platform-video-encoder-recovery、vhost-user-request-gate-quiet），而前兩次 timeout 的 memory-domain-heap、memory-frame-holders 這次通過 → runner 上有一部分是間歇性失敗，baseline 改為歷次失敗的聯集。
 - 【推測】個別失敗的確切原因未逐一確認。清單記在 `firmarium/ci/check-unit-runner-baseline.txt`；`ctest-baseline.py` 只在清單外出現新失敗時讓 job 失敗，清單內的測試若通過會提示縮小清單。
 
 ## guest-boot simulator（2026-12-18，run 50309878813，成功）

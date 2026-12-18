@@ -33,7 +33,7 @@ def main() -> int:
     known = sorted(failed & baseline)
     lines = [f"check-unit: {len(failed)} failed, {len(known)} in the runner baseline, {len(new)} new"]
     lines += [f"- NEW failure: {name}" for name in new]
-    lines += [f"- baseline test passed (shrink the baseline): {name}" for name in fixed]
+    lines += [f"- listed test passed this run: {name}" for name in fixed]
     text = "\n".join(lines)
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
