@@ -107,6 +107,8 @@ Kernarium 基準：上游 `main` `25a7873`。
 - 【事實】round-trip 驗證：把 Andarium 自己的五個分區打包成 ZIP → `firmarium-import` → `path-t-release.py` 重組，得到的 system disk 與上游發布的 **SHA-256 完全相同**（`4d54991a…`），也通過上游 `ubd-disk.py verify --hash --policy`。
 - 【事實】macOS launcher（`tools/boot_android.py --release DIR`）只要求 release 目錄有 manifest、kernel command line、`guest/system.img` 與 layout，以及 manifest 的 release ID、fingerprint、build number、security patch 欄位；`path-t-release.py` 產生的 unsigned-proof release 符合這些條件。
 - 【事實】Andarium 已有「Create bug report」：Android `bugreportz` 加上 container-scrubbed 的 host session／MetricKit 紀錄（`BugReportAttachments`，`Andarium/README.md`）。guest 能開機時，§5.1 的診斷需求已由上游滿足；guest 開不了機（沒有 adb）而且 build 沒有 feedback 收件位址時，還缺一個匯出 host 端開機紀錄的入口。
+- 【事實】區網 adb（§5.1 的評估項）上游已有：「ADB over network」以一般 socket 轉送 IPv4 TCP 5555（含 `127.0.0.1`）到 guest `adbd` 的 vsock stream，每次啟動預設關閉、需要 guest 開 USB 偵錯、只在前景時運作；「Port forwarding」可把任一 TCP／UDP port 轉到 Android 並可選擇開放給其他裝置（`Andarium/README.md` Port forwarding 段）。結論：不另外實作，使用者電腦在同一 Wi-Fi 下 `adb connect <iPhone IP>:5555` 即可；風險提示沿用上游 UI。
+- 【事實】Andarium 的 console 行用 `print()` 寫到 stdout（`Andarium/Andarium/Live/LiveRuntime.swift`），整個 Send feedback（含 masked start log）只在 `FEEDBACK_MAIL` 下編譯；本專案的 IPA 沒有 feedback 收件位址，所以開機失敗時目前沒有任何匯出管道。【推測】stdout 不會進 device 的 unified log，`idevicesyslog` 也看不到。計畫：Phase 3 在 `FEEDBACK_MAIL` 之外新增「分享開機紀錄」入口（重用 `SendFeedbackStartLog` 與其 masking，走 share sheet），字串要補齊所有 app 語言。
 - 【推測】把 importer 放進 iOS app 需要 zstd（必要）與 liblzma（MicroLZMA，選用）。iOS SDK 都沒有，必須照 `dependencies/` 的規則新增 verified prefix product；zlib、bzip2 用 SDK，brotli 可用 `libcompression`。
 
 ## 11. 待驗證清單（下一步）

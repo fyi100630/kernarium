@@ -44,3 +44,14 @@
 
 ## JIT（選用）
 【事實】上游側載版支援透過 StikDebug 的實驗性 JIT，IPA 帶 `get-task-allow`（上游 README Sideloading 段；本專案 IPA 也帶）。【推測】StikDebug 在 iOS 27.2.1 上是否可用未知；本專案以直譯器模式為基準，Gate 0 不需要測 JIT。
+
+## 從電腦連 adb（選用）
+
+【事實】上游 Andarium 有「ADB over network」：打開後，app 在前景時把 TCP 5555 轉到 Android 的 `adbd`（`Andarium/README.md`）。需要先在 Android 開發人員選項開 USB 偵錯。電腦和 iPhone 在同一個 Wi-Fi 下：
+
+```sh
+adb connect <iPhone 的區網 IP>:5555
+adb logcat -d > logcat.txt
+```
+
+App 進背景時 guest 會暫停、連線會斷。用完記得關掉。
