@@ -7,7 +7,7 @@
 - Phase：**0 完成；使用者要求先不做實機測試、把不需要 iPhone 的工作全部做完**（2026-12-18），所以 Phase 1 的 importer 與 Phase 2 的工具先做，Gate 0 實機延後。
 - 工作 branch：`firmarium/main`。
 - Gate 0 IPA：`ipa` run 50276255378，artifact `firmarium-v0.0.1-build4-ipa`（bundle ID `dev.firmarium.app`，名稱 Firmarium，2026-12-25 到期）。
-- 下一步（不需實機）：開不了機時的診斷匯出（Phase 3 UI）；Debug configuration 的 IPA（實機跑 Path T proof 需要）。ext4 system 的 Path T 已在 CI 開機驗證。需要實機或使用者決定的事見 Gate 0 待辦。
+- 下一步（不需實機）：app 內匯入（Phase 2 第 2 項）。設計見下方「續四」。之後是開不了機時的診斷匯出（Phase 3 UI）。需要實機或使用者決定的事見 Gate 0 待辦。
 
 ## 2026-12-18 session 1
 
@@ -74,3 +74,15 @@
 1. 【事實】`path-t-release.py` 遇到 ext4 分區時重建 init_boot：只在 fstab 的 EROFS 行後加一行 ext4、拿掉 boot signature 區段。
 2. 【事實】`guest-boot` 的 `ext4-bundle` job 在 Linux 上做出 ext4 system 的 bundle；Simulator lane 第三次開機用它組成的 Path T proof，第一次開機測試通過（run 50325663409）。
 3. check-unit baseline 改為歷次 runner 失敗的聯集（含間歇性項目）。
+4. `ipa` workflow 加了第二個 IPA：Debug configuration、內建 round-trip proof、bundle ID 後綴 `.proof`（`docs/firmarium/sideload.md`）。
+
+## 2026-12-18 session 1（續四）：app 內匯入
+
+完成：
+1. 【事實】`firmarium::assemblePathT`（C API `firmarium_assemble_path_t`、CLI `firmarium-path-t`）：C++ 版的 Path T 組裝，iPhone 上不需要 Python。在 r39 上：ext4 bundle 的輸出與 `path-t-release.py` 逐 byte 相同（只差 `directory_name`）；EROFS round trip 的 system disk SHA-256 等於上游的 `4d54991a…`，`ubd-disk.py verify --hash --policy` 通過。fixture 測試同時跑兩個實作並逐檔比對。
+2. 【事實】runtime 沒有「Release 版拒收 proof」的檢查；只有建置時的 `check-embedded-artifacts.py` 擋 bundle 內的 proof。proof 只要求全新的 instance（`AndariumCore/Instance.swift`）。所以匯入的系統放在新 profile（`Library/Guests/<id>/`）的資料夾裡，Release 版也能開。
+
+設計（進行中）：
+- 匯入的 release 放在 profile 資料夾的 `firmarium-system/`；`AppEntry.makeModel` 在該 profile 有這個資料夾時用它，取代 bundle 內的 `andarium-system`。
+- 匯入流程：建立新 profile → `firmarium_import` 到 profile 內的暫存 bundle → `firmarium_assemble_path_t`（base 是 app bundle 的 `andarium-system`）→ 刪掉暫存 bundle → 選為下次啟動。
+- importer 的 iOS／Simulator 靜態函式庫由 CI 先建（`ios-importer` prefix），Andarium target 以 xcconfig 連結。
