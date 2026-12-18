@@ -7,11 +7,14 @@
 # the kernel log and getprop into OUT, stop the guest, and fail unless the
 # guest booted.
 #
-# usage: firmarium/ci/guest-boot.sh OUT BOOT_MINUTES
+# usage: firmarium/ci/guest-boot.sh OUT BOOT_MINUTES [BOOT_ANDROID_ARGUMENT]...
+#
+# Extra arguments go to tools/boot_android.py (--release DIR, --instance DIR).
 set -u
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd -P)
 OUT=${1:?usage: guest-boot.sh OUT BOOT_MINUTES}
 MINUTES=${2:?usage: guest-boot.sh OUT BOOT_MINUTES}
+shift 2
 SERIAL=127.0.0.1:5555
 # macOS has no timeout(1); Homebrew coreutils provides gtimeout.
 TIMEOUT=$(command -v timeout || command -v gtimeout) || { echo "no timeout(1)" >&2; exit 2; }
@@ -19,7 +22,7 @@ mkdir -p "$OUT"
 LOG="$OUT/launcher.log"
 start=$(date +%s)
 python3 "$ROOT/tools/boot_android.py" --display offscreen --engine gadgets \
-	--audio-output null --boot-timeout $((MINUTES * 60)) >"$LOG" 2>&1 &
+	--audio-output null --boot-timeout $((MINUTES * 60)) "$@" >"$LOG" 2>&1 &
 launcher=$!
 deadline=$((start + MINUTES * 60 + 120))
 result=timeout

@@ -20,6 +20,9 @@ on:
       - .github/workflows/guest-boot.yml
       - firmarium/ci/guest-boot.sh
       - firmarium/ci/retry.sh
+      - firmarium/ci/roundtrip-path-t.sh
+      - firmarium/tools/path-t-release.py
+      - firmarium/importer/**
 
 permissions:
   contents: read
@@ -110,7 +113,33 @@ jobs:
         timeout-minutes: 45
         env:
           BOOT_MINUTES: ${{ inputs.boot_minutes || '15' }}
-        run: firmarium/ci/guest-boot.sh "$RUNNER_TEMP/guest-boot" "$BOOT_MINUTES"
+        run: firmarium/ci/guest-boot.sh "$RUNNER_TEMP/guest-boot/accepted" "$BOOT_MINUTES"
+
+      - name: Importer (Homebrew codecs, for the round trip)
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install ninja brotli zstd
+          cmake -S firmarium/importer -B .build/importer -G Ninja -DBUILD_TESTING=OFF \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+          cmake --build .build/importer --target firmarium-import
+
+      - name: Round-trip Path T release
+        timeout-minutes: 20
+        run: |
+          BASE=".build/android/releases/$(sed -n "s/^LINEAGE24_ACCEPTED_DIRECTORY_NAME='\(.*\)'$/\1/p" android/lineage-24/metadata/accepted-release.env)"
+          firmarium/ci/roundtrip-path-t.sh "$PWD/$BASE" "$RUNNER_TEMP/path-t-release" \
+            "$PWD/.build/importer/firmarium-import" "$RUNNER_TEMP/roundtrip"
+
+      - name: Boot the round-trip Path T release
+        timeout-minutes: 45
+        env:
+          BOOT_MINUTES: ${{ inputs.boot_minutes || '15' }}
+        run: |
+          firmarium/ci/guest-boot.sh "$RUNNER_TEMP/guest-boot/path-t" "$BOOT_MINUTES" \
+            --release "$RUNNER_TEMP/path-t-release" --instance "$RUNNER_TEMP/path-t-instance"
 
       - name: Upload boot evidence
         if: always()
