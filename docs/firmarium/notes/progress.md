@@ -7,7 +7,7 @@
 - Phase：**0 完成；使用者要求先不做實機測試、把不需要 iPhone 的工作全部做完**（2026-12-18），所以 Phase 1 的 importer 與 Phase 2 的工具先做，Gate 0 實機延後。
 - 工作 branch：`firmarium/main`。
 - Gate 0 IPA：`ipa` run 50276255378，artifact `firmarium-v0.0.1-build4-ipa`（bundle ID `dev.firmarium.app`，名稱 Firmarium，2026-12-25 到期）。
-- 下一步：`guest-boot` 結果 → round-trip Path T release 在 macOS runner 開機 → importer 進 Apple 建置（zstd／xz prefix）→ 開不了機時的診斷匯出。
+- 下一步（不需實機）：Path T 對 ext4 system 的處理（轉 EROFS 或補 fstab）；開不了機時的診斷匯出（Phase 3 UI）；Debug configuration 的 IPA（實機跑 Path T proof 需要）。需要實機或使用者決定的事見 Gate 0 待辦。
 
 ## 2026-12-18 session 1
 
@@ -58,3 +58,12 @@
 
 進行中：apple-ci 50287448314（check-unit）、guest-boot 50291794269、ipa 50291794285。
 待推送：`apple-ci.yml` 的 retry 與 macOS importer job（等 check-unit 跑完再推，避免取消）。
+
+## 2026-12-18 session 1（續二）：CI 開機與 Apple 建置
+
+完成：
+1. 【事實】`guest-boot` 的 Simulator lane 在標準 runner 上通過：上游 release 與 round-trip Path T proof 都開機到第一次開機結束（run 50309878813）。
+2. 【事實】macOS launcher 在標準 runner 上不能開 guest（KosmicKrisp 需要 Metal 4，Zink 找不到裝置）；該 job 改為手動觸發。
+3. `ios-importer` dependency product（zstd 1.5.7、xz 5.8.5）；importer 在 macOS（Apple clang＋Compression framework）建置測試通過，iOS device 交叉編譯通過（apple-ci 50302305889）。
+4. `check-unit` 在 runner 上 667 個通過 650 個，兩次獨立 run 失敗的都是同樣 17 個（SME／Metal 4／硬體 codec／計時）；改成與 `firmarium/ci/check-unit-runner-baseline.txt` 比對。
+5. CI 可靠性：依賴快取 `restore-keys` 與 `dependency-prefix.sh`（沿用仍能驗證的舊 prefix）、`retry.sh`、apple-ci 與 guest-boot 改成新 push 排隊不取消、Simulator 每個 prefix 建好就存。

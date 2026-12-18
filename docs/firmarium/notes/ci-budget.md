@@ -21,3 +21,18 @@
 
 - 【事實】667 個 unit test 通過 650 個。失敗的 17 個集中在：SME（`arm64-instruction-corpus-sme-native-v2` 報 `gadgets-skipped-by-host-feature=28356`，runner 是沒有 SME 的 M1）、GPU 與影像編解碼（Metal 4／硬體 codec）、以及 tsan 與計時相關的 timeout（3 核心）。都在 Firmarium 沒改過的上游程式碼裡，也沒有 guest SIGILL。
 - 【推測】個別失敗的確切原因未逐一確認。清單記在 `firmarium/ci/check-unit-runner-baseline.txt`；`ctest-baseline.py` 只在清單外出現新失敗時讓 job 失敗，清單內的測試若通過會提示縮小清單。
+
+## guest-boot simulator（2026-12-18，run 50309878813，成功）
+
+| 步驟 | 時間 |
+|---|---|
+| runner set-up + 預建產物 | 約 7 分 |
+| ios-network（Simulator）／software GPU prefix（含 LLVM） | 快取命中（第一次建置：network 2 分、GPU + LLVM 30 分，run 50302502924） |
+| Simulator Android runtime + stage | 5.5 分 |
+| 開 Simulator | 8 分 |
+| 上游 release 第一次開機 UI test（含 Xcode 建置） | 33 分（測試本身 572 秒） |
+| importer + round trip + stage proof | 2 分 |
+| Path T proof 第一次開機 UI test | 14 分（測試本身 674 秒） |
+| 合計 | 約 61 分 |
+
+- 標準 runner 的同時 macOS job 數有限：ipa run 50309974238 在排隊 15 分鐘後沒拿到 runner 就被取消（job 沒有任何 step），之後手動 re-run。
