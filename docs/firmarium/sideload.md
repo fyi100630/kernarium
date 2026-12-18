@@ -1,0 +1,46 @@
+# 側載與實機測試說明
+
+給使用者：每次實機測試的步驟。每一條都標【事實】（附來源）或【推測】。
+
+## 前提
+
+- 【使用者提供】iPhone 12 Pro Max（A14）、iOS 27.2.1、免費 Apple ID、側載工具 iLoader。
+- 【事實】Andarium 需要 A14 以上（Metal 4）與 iOS 26 以上（`Andarium/README.md` Devices 段；上游 IPA 的 `MinimumOSVersion` 26.0）。
+- 【推測】免費 Apple ID 同時只能有 3 個側載 app、每 7 天最多註冊 10 個 App ID；app 7 天後過期。數字尚未查證。
+- 【推測】iOS 16 以後側載的開發者簽章 app 需要先開「開發者模式」（設定 → 隱私權與安全性 → 開發者模式）。
+
+## Gate 0：管線驗證（未修改的 Andarium，只改 bundle ID 與名稱）
+
+### 1. 下載
+1. 到 fork 的 Actions 分頁，打開 `ipa` workflow 中**我在報告裡指定的 run ID**。
+2. 下載 artifact `firmarium-v0.0.1-build<N>-ipa`（GitHub 會包成 zip，約 1.2–1.3 GB）。
+3. 在電腦上解壓，得到 `firmarium-v0.0.1-build<N>.ipa`。
+
+### 2. 用 iLoader 安裝
+1. iPhone 用線接電腦，信任這台電腦。
+2. 開 iLoader，登入你的免費 Apple ID。
+3. 匯入上面的 `.ipa` 並安裝。
+4. 第一次安裝後，iPhone 上到「設定 → 一般 → VPN 與裝置管理」信任你的 Apple ID 開發者描述檔（如果有出現）。
+5. 之後更新：**同一個 Apple ID、同一個 iLoader、同一個 bundle ID 覆蓋安裝**，VM 資料會保留（【事實】上游 README Sideloading 段：同 Apple ID、同工具安裝新 IPA 會取代舊版並保留 VM）。
+
+### 3. 操作
+1. 打開 Firmarium（圖示暫時沿用 Andarium 的 DuskJade）。
+2. 記下首頁是否出現 Increased Memory Limit 缺少的提示卡片（【事實】Andarium 在缺少該 entitlement 時顯示 `EntitlementNotice`，`Andarium/README.md` Model and storage 段）。
+3. 看 VM 的記憶體設定可選的最大值，以及預設值。
+4. 開機：從按下開始計時，到出現 Android 桌面（LineageOS launcher）為止。
+5. 開機後在 Android 裡開「設定 → 關於平板」，截圖。
+6. 若 app 有 Stats 畫面，截圖記憶體與 JIT 狀態。
+
+### 4. 要回傳的東西
+1. 首頁截圖（含／不含 entitlement 提示卡片）。
+2. VM 記憶體設定的最大值與預設值（截圖或數字）。
+3. 能否開到桌面；不能的話，失敗畫面截圖與畫面上的訊息。
+4. 開機到桌面的秒數（大約即可）。
+5. Android「關於」截圖。
+6. iLoader 的版本號，以及安裝時 iLoader 有沒有顯示任何關於 entitlement／capability 的訊息。
+
+### 5. 到期提醒
+免費 Apple ID 簽的 app 7 天後過期，到期前用 iLoader 重新安裝同一個 IPA（或新 IPA），資料保留。
+
+## JIT（選用）
+【事實】上游側載版支援透過 StikDebug 的實驗性 JIT，IPA 帶 `get-task-allow`（上游 README Sideloading 段；本專案 IPA 也帶）。【推測】StikDebug 在 iOS 27.2.1 上是否可用未知；本專案以直譯器模式為基準，Gate 0 不需要測 JIT。
