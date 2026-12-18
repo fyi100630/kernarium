@@ -34,9 +34,10 @@ on:
 permissions:
   contents: read
 
+# A newer push waits for a running boot (its dependency builds are long).
 concurrency:
   group: guest-boot-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   macos-launcher:
@@ -176,25 +177,38 @@ jobs:
         timeout-minutes: 40
         run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
 
-      - name: Restore iOS Simulator dependency prefixes
-        id: deps
+      - name: Restore ios-network prefix (Simulator)
+        id: net
         uses: actions/cache/restore@v5
         with:
-          path: |
-            .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
-            .build/dependencies/ios-simulator-arm64/network
-          restore-keys: deps-ios-simulator-
-          key: deps-ios-simulator-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/llvm/**', 'tools/rootfs/vulkan/patches/**') }}
+          path: .build/dependencies/ios-simulator-arm64/network
+          restore-keys: deps-ios-simulator-network-
+          key: deps-ios-simulator-network-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/build-ios-network.sh', 'dependencies/build-common.sh', 'dependencies/cmake/**', 'dependencies/platforms/ios-simulator-network-arm64.tsv', 'dependencies/patches/glib-ios/**', 'dependencies/patches/libslirp/**') }}
 
       - name: Prepare and build ios-network (Simulator)
-        if: steps.deps.outputs.cache-hit != 'true'
+        if: steps.net.outputs.cache-hit != 'true'
         timeout-minutes: 60
         run: |
           firmarium/ci/dependency-prefix.sh .build/dependencies/ios-simulator-arm64/network ios-network \
             dependencies/build-ios-network.sh --platform ios-simulator --jobs 3
 
+      - name: Save ios-network prefix (Simulator)
+        if: steps.net.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .build/dependencies/ios-simulator-arm64/network
+          key: ${{ steps.net.outputs.cache-primary-key }}
+
+      - name: Restore software GPU prefix (Simulator)
+        id: gpu
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
+          restore-keys: deps-ios-simulator-gpu-
+          key: deps-ios-simulator-gpu-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/build-apple-gpu.sh', 'dependencies/build-apple-gpu-llvm.sh', 'dependencies/build-common.sh', 'dependencies/cmake/**', 'dependencies/platforms/ios-simulator-gpu-software-arm64.tsv', 'dependencies/patches/mesa/**', 'dependencies/patches/virglrenderer/**', 'dependencies/patches/libepoxy/**', 'dependencies/kosmickrisp-spirv/**', 'dependencies/llvm/**', 'tools/rootfs/vulkan/patches/**') }}
+
       - name: Prepare and build the software GPU prefix (Simulator, with LLVM)
-        if: steps.deps.outputs.cache-hit != 'true'
+        if: steps.gpu.outputs.cache-hit != 'true'
         timeout-minutes: 240
         env:
           PREPARE_ARCHIVES: dependencies/llvm/archives.tsv
@@ -202,14 +216,12 @@ jobs:
           firmarium/ci/dependency-prefix.sh .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64 \
             apple-gpu-vulkan-experiment dependencies/build-apple-gpu.sh --platform ios-simulator --jobs 3
 
-      - name: Save iOS Simulator dependency prefixes
-        if: steps.deps.outputs.cache-hit != 'true'
+      - name: Save software GPU prefix (Simulator)
+        if: steps.gpu.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: |
-            .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
-            .build/dependencies/ios-simulator-arm64/network
-          key: ${{ steps.deps.outputs.cache-primary-key }}
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
+          key: ${{ steps.gpu.outputs.cache-primary-key }}
 
       - name: Build the Simulator Android runtime and stage the system image
         timeout-minutes: 90
