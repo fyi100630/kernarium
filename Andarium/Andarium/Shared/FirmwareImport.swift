@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import AndariumCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -16,6 +17,9 @@ protocol FirmwareImporting: Sendable {
     /// `CancellationError` once cancelled, leaving nothing behind.
     func importFirmware(_ file: URL, progress: @escaping @Sendable (String) -> Void) async throws
         -> FirmwareImportSummary
+    /// What the diagnostics carry of the imports (`DiagnosticsExport`): the
+    /// last import's steps and the imported system's records.
+    func records() -> [BugReportArchive.Entry]
 }
 
 /// What an import made: the system's identity, in the words of its build.

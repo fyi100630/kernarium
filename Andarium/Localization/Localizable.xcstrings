@@ -7740,6 +7740,41 @@
         }
       }
     },
+    "Collecting diagnostics" : {
+      "comment" : "The title of the card shown while the diagnostics file is made.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ جمع بيانات التشخيص"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recopilando el diagnóstico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断情報を収集中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在收集诊断信息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在收集診斷資料"
+          }
+        }
+      }
+    },
     "Copied" : {
       "localizations" : {
         "ar" : {
@@ -17366,6 +17401,41 @@
         }
       }
     },
+    "Reading the records of the virtual machine’s starts…" : {
+      "comment" : "The step shown while the diagnostics file is made.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ قراءة سجلات بدء تشغيل الجهاز الافتراضي…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo los registros de los inicios de la máquina virtual…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仮想マシンの起動記録を読み込み中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取虚拟机的启动记录…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讀取虛擬機器的啟動紀錄…"
+          }
+        }
+      }
+    },
     "Ready to share" : {
       "localizations" : {
         "ar" : {
@@ -19282,6 +19352,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享"
+          }
+        }
+      }
+    },
+    "Share diagnostics" : {
+      "comment" : "A button on the screen shown when the virtual machine stopped: it shares a file with the records of its starts, for whoever looks into the problem.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مشاركة بيانات التشخيص"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir diagnóstico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断情報を共有"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享诊断信息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享診斷資料"
           }
         }
       }
@@ -22434,6 +22539,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "資料可能是回復前的，也可能來自快照。"
+          }
+        }
+      }
+    },
+    "The diagnostics could not be collected" : {
+      "comment" : "The title of the alert when the diagnostics file could not be made; the reason follows.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر جمع بيانات التشخيص"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido recopilar el diagnóstico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断情報を収集できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法收集诊断信息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法收集診斷資料"
           }
         }
       }

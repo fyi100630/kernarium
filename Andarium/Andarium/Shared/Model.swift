@@ -2437,6 +2437,9 @@ final class AppModel {
         BugReportSharing.present(file, finished: finished)
     }
 
+    /// Shares the diagnostics file (`shareDiagnostics`) as a bug report is.
+    func shareDiagnosticsFile(_ file: URL) { share(file) }
+
     /// The report is deleted on every outcome of the sheet.
     private func share(_ file: URL) {
         // A sheet asked for in this very turn is not up yet, and UIKit would

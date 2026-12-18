@@ -70,6 +70,18 @@ struct EndView: View {
             .onChange(of: copied) { _, now in
                 if now { VoiceOver.announce(String(localized: "Report copied")) }
             }
+            // The records of the starts, for a start Android could not report on (Firmarium).
+            Button {
+                model.shareDiagnostics()
+            } label: {
+                Label(DiagnosticsWords.share, systemImage: "square.and.arrow.up")
+                    .font(.body.weight(.semibold))
+                    .frame(height: 44)
+                    .padding(.horizontal, 10)
+            }
+            .buttonStyle(.glass)
+            .disabled(model.busy != nil)
+            .padding(.top, 10)
 
             Spacer(minLength: 24)
         }

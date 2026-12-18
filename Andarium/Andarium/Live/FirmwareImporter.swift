@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import AndariumCore
 import Foundation
+import GuestHostCore
 
 /// The live firmware import (`FirmwareImporting`): the Firmarium importer
 /// (firmarium/importer, C interface `firmarium/importer.h`) unpacks the
@@ -33,7 +35,37 @@ struct LiveFirmwareImporter: FirmwareImporting {
         }
     }
 
+    /// The steps of the last import, and how it ended, beside its system.
+    nonisolated static let logName = "firmarium-import.log"
+    /// The bundle's manifest (`bundle.json`), kept in the imported system.
+    nonisolated static let bundleRecordName = "firmarium-bundle.json"
+
+    func records() -> [BugReportArchive.Entry] {
+        let system = FirmwareSystem.folder(in: guestFolder)
+        return [
+            (guestFolder.appendingPathComponent(Self.logName), "firmarium/import.log"),
+            (system.appendingPathComponent("firmarium-path-t.json"), "firmarium/path-t.json"),
+            (system.appendingPathComponent(Self.bundleRecordName), "firmarium/bundle.json"),
+        ].compactMap { file, name in
+            BoundedFile.read(file, limit: 1 << 20).map { BugReportArchive.Entry(name: name, data: $0) }
+        }
+    }
+
     private nonisolated func run(_ file: URL, job: ImportJob) throws -> FirmwareImportSummary {
+        do {
+            let summary = try assemble(file, job: job)
+            job.keep(Self.logName, in: guestFolder, ending: "imported \(summary.releaseID)")
+            return summary
+        } catch is CancellationError {
+            job.keep(Self.logName, in: guestFolder, ending: "cancelled")
+            throw CancellationError()
+        } catch {
+            job.keep(Self.logName, in: guestFolder, ending: "failed: \(error.localizedDescription)")
+            throw error
+        }
+    }
+
+    private nonisolated func assemble(_ file: URL, job: ImportJob) throws -> FirmwareImportSummary {
         let manager = FileManager.default
         try manager.createDirectory(at: guestFolder, withIntermediateDirectories: true)
         let scratch = guestFolder.appendingPathComponent(".firmarium-import", isDirectory: true)
@@ -56,6 +88,8 @@ struct LiveFirmwareImporter: FirmwareImporting {
                 bundle.path, base.path, staged.path, 0, nil, Self.reserveBytes, log, context,
                 &release, release.count, error, errorSize)
         }
+        try? manager.copyItem(
+            at: bundle.appendingPathComponent("bundle.json"), to: staged.appendingPathComponent(Self.bundleRecordName))
         let summary = try Self.summary(of: staged, releaseID: release.withUnsafeBufferPointer { String(cString: $0.baseAddress!) })
         let target = FirmwareSystem.folder(in: guestFolder)
         try? manager.removeItem(at: target)
@@ -117,7 +151,22 @@ private nonisolated final class ImportJob: @unchecked Sendable {
     func cancel() { lock.withLock { cancelled = true } }
     var isCancelled: Bool { lock.withLock { cancelled } }
 
-    func tell(_ line: String) { progress(line) }
+    private var lines: [String] = []
+
+    func tell(_ line: String) {
+        lock.withLock {
+            // The log keeps the last thousand steps.
+            if lines.count >= 1000 { lines.removeFirst() }
+            lines.append(line)
+        }
+        progress(line)
+    }
+
+    /// Writes the steps and how the import ended as `name` in `folder`.
+    func keep(_ name: String, in folder: URL, ending: String) {
+        let text = lock.withLock { lines + [ending] }.joined(separator: "\n") + "\n"
+        try? Data(text.utf8).write(to: folder.appendingPathComponent(name), options: .atomic)
+    }
 
     /// Runs one importer call with this job as its log context, and throws
     /// what it reports.
