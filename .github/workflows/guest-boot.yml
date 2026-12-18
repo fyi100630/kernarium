@@ -26,6 +26,7 @@ on:
       - .github/workflows/guest-boot.yml
       - firmarium/ci/guest-boot.sh
       - firmarium/ci/retry.sh
+      - firmarium/ci/dependency-prefix.sh
       - firmarium/ci/roundtrip-path-t.sh
       - firmarium/tools/path-t-release.py
       - firmarium/importer/**
@@ -62,14 +63,14 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .build/dependencies/macos-arm64-27
+          restore-keys: deps-macos-
           key: deps-macos-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/softfloat/**') }}
 
       - name: Prepare and build the macos prefix
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 120
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product macos
-          dependencies/build.sh --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/macos-arm64-27 macos dependencies/build.sh --jobs 3
 
       - name: Save macos dependency prefix
         if: steps.deps.outputs.cache-hit != 'true'
@@ -83,14 +84,15 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .build/dependencies/apple-gpu-vulkan-experiment/macos-*
+          restore-keys: deps-macos-gpu-
           key: deps-macos-gpu-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/kosmickrisp-spirv/**', 'tools/rootfs/vulkan/patches/**') }}
 
       - name: Prepare and build the macOS GPU prefix
         if: steps.gpu.outputs.cache-hit != 'true'
         timeout-minutes: 120
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product apple-gpu-vulkan-experiment
-          dependencies/build-apple-gpu.sh --platform macos --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/apple-gpu-vulkan-experiment/macos-arm64 \
+            apple-gpu-vulkan-experiment dependencies/build-apple-gpu.sh --platform macos --jobs 3
 
       - name: Save macOS GPU dependency prefix
         if: steps.gpu.outputs.cache-hit != 'true'
@@ -181,22 +183,24 @@ jobs:
           path: |
             .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
             .build/dependencies/ios-simulator-arm64/network
+          restore-keys: deps-ios-simulator-
           key: deps-ios-simulator-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/llvm/**', 'tools/rootfs/vulkan/patches/**') }}
 
       - name: Prepare and build ios-network (Simulator)
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 60
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product ios-network
-          dependencies/build-ios-network.sh --platform ios-simulator --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/ios-simulator-arm64/network ios-network \
+            dependencies/build-ios-network.sh --platform ios-simulator --jobs 3
 
       - name: Prepare and build the software GPU prefix (Simulator, with LLVM)
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 240
+        env:
+          PREPARE_ARCHIVES: dependencies/llvm/archives.tsv
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --archive-manifest dependencies/llvm/archives.tsv
-          firmarium/ci/retry.sh dependencies/prepare.sh --product apple-gpu-vulkan-experiment
-          dependencies/build-apple-gpu.sh --platform ios-simulator --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64 \
+            apple-gpu-vulkan-experiment dependencies/build-apple-gpu.sh --platform ios-simulator --jobs 3
 
       - name: Save iOS Simulator dependency prefixes
         if: steps.deps.outputs.cache-hit != 'true'

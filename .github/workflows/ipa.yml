@@ -81,21 +81,22 @@ jobs:
           path: |
             .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
             .build/dependencies/ios-device-arm64/network
+          restore-keys: deps-ios-device-
           key: deps-ios-device-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/kosmickrisp-spirv/**', 'tools/rootfs/vulkan/patches/**') }}
 
       - name: Prepare and build ios-network
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 90
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product ios-network
-          dependencies/build-ios-network.sh --platform ios --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/ios-device-arm64/network ios-network \
+            dependencies/build-ios-network.sh --platform ios --jobs 3
 
       - name: Prepare and build apple-gpu-vulkan-experiment (iOS device)
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 180
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product apple-gpu-vulkan-experiment
-          dependencies/build-apple-gpu.sh --platform ios --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64 \
+            apple-gpu-vulkan-experiment dependencies/build-apple-gpu.sh --platform ios --jobs 3
 
       # Saved right away, so a later failing step does not lose the prefixes.
       - name: Save iOS device dependency prefixes

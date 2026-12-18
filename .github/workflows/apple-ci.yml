@@ -12,6 +12,7 @@ on:
       - .github/workflows/apple-ci.yml
       - firmarium/importer/**
       - dependencies/build-ios-importer.sh
+      - firmarium/ci/dependency-prefix.sh
       - .github/actions/**
       - darwin/**
       - kernel/**
@@ -50,14 +51,14 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .build/dependencies/macos-arm64-27
+          restore-keys: deps-macos-
           key: deps-macos-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/*.sh', 'dependencies/*.py', 'dependencies/cmake/**', 'dependencies/platforms/**', 'dependencies/patches/**', 'dependencies/softfloat/**') }}
 
       - name: Prepare and build the macos prefix
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 120
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product macos
-          dependencies/build.sh --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/macos-arm64-27 macos dependencies/build.sh --jobs 3
 
       - name: Save macos dependency prefix
         if: steps.deps.outputs.cache-hit != 'true'
@@ -118,14 +119,15 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .build/dependencies/ios-device-arm64/importer
+          restore-keys: deps-ios-importer-
           key: deps-ios-importer-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/build-ios-importer.sh', 'dependencies/build-common.sh', 'dependencies/cmake/**', 'dependencies/platforms/ios-device-importer-arm64.tsv') }}
 
       - name: Prepare and build the ios-importer prefix
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 30
         run: |
-          firmarium/ci/retry.sh dependencies/prepare.sh --product ios-importer
-          dependencies/build-ios-importer.sh --platform ios --jobs 3
+          firmarium/ci/dependency-prefix.sh .build/dependencies/ios-device-arm64/importer ios-importer \
+            dependencies/build-ios-importer.sh --platform ios --jobs 3
 
       - name: Save ios-importer prefix
         if: steps.deps.outputs.cache-hit != 'true'

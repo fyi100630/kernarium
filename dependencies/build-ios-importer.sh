@@ -141,6 +141,7 @@ fi
 find_tool CMAKE cmake
 find_tool NINJA ninja
 find_tool XCRUN xcrun
+find_tool PYTHON python3
 
 SDK_ROOT=$($XCRUN --sdk "$SDK_NAME" --show-sdk-path)
 [ -d "$SDK_ROOT" ] || fail "xcrun returned an invalid $PLATFORM SDK"
@@ -188,7 +189,7 @@ printf '%s\n' "building xz 5.8.5 (liblzma) for $PLATFORM"
 cmake_ios -S "$SOURCE_ROOT/xz" -B "$BUILDS/xz" \
 	-DXZ_NLS=OFF -DXZ_DOC=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF \
 	-DXZ_TOOL_LZMADEC=OFF -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF \
-	-DXZ_TOOL_SYMLINKS=OFF -DXZ_TOOL_SYMLINKS_LZMA=OFF
+	-DXZ_TOOL_SYMLINKS=OFF -DXZ_TOOL_SYMLINKS_LZMA=OFF -DBUILD_TESTING=OFF
 "$CMAKE" --build "$BUILDS/xz" --parallel "$JOBS"
 "$CMAKE" --install "$BUILDS/xz"
 
