@@ -24,7 +24,10 @@ compile_commands.json
 ._*
 
 # Editor and IDE state
-/.claude/
+# Shared Claude Code project settings are tracked; everything else under
+# .claude/ is local state.
+/.claude/*
+!/.claude/settings.json
 .idea/
 .vscode/
 xcuserdata/
