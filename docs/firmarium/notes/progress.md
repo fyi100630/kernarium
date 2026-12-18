@@ -4,10 +4,10 @@
 
 ## 目前狀態
 
-- Phase：**0 完成，停在 Gate 0**，等使用者實機回報。管線不通就不進 Phase 1。
+- Phase：**0 完成；使用者要求先不做實機測試、把不需要 iPhone 的工作全部做完**（2026-12-18），所以 Phase 1 的 importer 與 Phase 2 的工具先做，Gate 0 實機延後。
 - 工作 branch：`firmarium/main`。
 - Gate 0 IPA：`ipa` run 50276255378，artifact `firmarium-v0.0.1-build4-ipa`（bundle ID `dev.firmarium.app`，名稱 Firmarium，2026-12-25 到期）。
-- 下一步：使用者確認 bundle ID → iLoader 安裝 → 回報（`sideload.md` Gate 0 §4）→ 依結果進 Phase 1。
+- 下一步：`guest-boot` 結果 → round-trip Path T release 在 macOS runner 開機 → importer 進 Apple 建置（zstd／xz prefix）→ 開不了機時的診斷匯出。
 
 ## 2026-12-18 session 1
 
@@ -46,3 +46,15 @@
 2. GitHub repo Settings → Branches → default branch 改成 `firmarium/main`（之後才能從 Actions 頁面手動觸發 `ipa`）。
 3. 依 `docs/firmarium/sideload.md` 的 Gate 0 步驟安裝與回報。
 4. 告訴我 Gate 1 的測試韌體要用 §2.4 的哪種方式取得。
+
+## 2026-12-18 session 1（續）：不需實機的工作
+
+完成：
+1. `firmarium/importer`：C++20 library、`firmarium-import`、`firmarium-fs`、plain-C API（可取消）。格式：raw／sparse、ext4／ext2（extents 與 block map）、EROFS（LZ4／MicroLZMA／DEFLATE／zstd，compact／full index，big pcluster，ztailpacking）、super（LP metadata）、full A/B payload（拒收 incremental）、block OTA（transfer list + brotli）、ZIP（含 zip64）、tar／Odin `.tar.md5`、gzip／xz／bzip2／lz4／zstd、boot image v0–v4 與 vendor_boot 的 ramdisk。
+2. 測試：20 個 unit case（記憶體內合成映像）、fixture test（mke2fs／mkfs.erofs 各壓縮模式 + 各容器端到端）、Path T fixture test。GCC 與 Clang 都 `-Werror` 乾淨。`linux-ci` 跑全部。
+3. 真實資料驗證（不進 repo、不進 CI）：Andarium r39 的五個分區，全檔案讀取 0 錯誤；round-trip 重組的 system disk 與上游 SHA-256 相同。
+4. `firmarium/tools/path-t-release.py`：bundle + Andarium release → unsigned-proof Path T release。
+5. CI：`apple-ci.yml`（check-unit）、`guest-boot.yml`（macOS runner 開機評估）、共用的 `.github/actions/macos-setup`、`firmarium/ci/retry.sh`。
+
+進行中：apple-ci 50287448314（check-unit）、guest-boot 50291794269、ipa 50291794285。
+待推送：`apple-ci.yml` 的 retry 與 macOS importer job（等 check-unit 跑完再推，避免取消）。

@@ -100,9 +100,19 @@ Kernarium 基準：上游 `main` `25a7873`。
 - 【事實】目前不需要：Apple 依賴只在 macOS runner 上建；上游 release 與 AEmulator Plus 都能從 `github.com` 取得；`dl.google.com` 已可連。
 - 【推測】日後若要在 VM 上建 Android guest 端產物（NDK 已可從 `dl.google.com` 取得），或抓 AOSP 原始碼，才需要 `android.googlesource.com`。屆時再請使用者加入 Allowed domains；或改在 GitHub Actions Linux runner 上做。
 
-## 10. 待驗證清單（下一步）
+## 10. Phase 1 期間的新發現（2026-12-18）
 
-1. 第一個 `ipa` run 的成敗、時間、磁碟、IPA 大小。
-2. Gate 0 實機：iLoader 安裝、可用記憶體、是否開到桌面、開機時間。
+- 【事實】Andarium release r39 的 system、system_ext、product、vendor 四個 EROFS 分區只用 **zstd** 壓縮（superblock `available_compr_algs=0x8`）。importer 已支援並以真實資料驗證：四個分區 7,164 個檔案、約 2 GiB 全部讀出無錯；125 個 jar/apk/apex（377 MiB）的 ZIP CRC 全部正確。Ubuntu 的 `fsck.erofs` 1.7.1 不支援 zstd，不能當比對基準。
+- 【事實】Andarium 的 `fstab.uml` 把 system、system_ext、product、vendor、odm 都寫成 `erofs ro wait,first_stage_mount`，**沒有 ext4 的備援行**。所以 ext4 的 GSI／廠商 system 在 Path T 下會在 first stage mount 失敗。解法二選一：(a) 把 ext4 轉成 EROFS（需要保留 SELinux label 與 capabilities 等 xattr）；(b) 在 init_boot ramdisk 與 vendor 的 fstab 加 ext4 行（要重新打包 ramdisk 與 vendor）。`path-t-release.py` 目前直接拒收 ext4 並說明原因。
+- 【事實】round-trip 驗證：把 Andarium 自己的五個分區打包成 ZIP → `firmarium-import` → `path-t-release.py` 重組，得到的 system disk 與上游發布的 **SHA-256 完全相同**（`4d54991a…`），也通過上游 `ubd-disk.py verify --hash --policy`。
+- 【事實】macOS launcher（`tools/boot_android.py --release DIR`）只要求 release 目錄有 manifest、kernel command line、`guest/system.img` 與 layout，以及 manifest 的 release ID、fingerprint、build number、security patch 欄位；`path-t-release.py` 產生的 unsigned-proof release 符合這些條件。
+- 【事實】Andarium 已有「Create bug report」：Android `bugreportz` 加上 container-scrubbed 的 host session／MetricKit 紀錄（`BugReportAttachments`，`Andarium/README.md`）。guest 能開機時，§5.1 的診斷需求已由上游滿足；guest 開不了機（沒有 adb）而且 build 沒有 feedback 收件位址時，還缺一個匯出 host 端開機紀錄的入口。
+- 【推測】把 importer 放進 iOS app 需要 zstd（必要）與 liblzma（MicroLZMA，選用）。iOS SDK 都沒有，必須照 `dependencies/` 的規則新增 verified prefix product；zlib、bzip2 用 SDK，brotli 可用 `libcompression`。
+
+## 11. 待驗證清單（下一步）
+
+1. ~~第一個 `ipa` run 的成敗、時間、磁碟、IPA 大小~~（已完成，見 `ci-budget.md`）。
+2. `guest-boot`：標準 macOS runner 能否把 guest 開到 `sys.boot_completed`。
+3. Gate 0 實機：iLoader 安裝、可用記憶體、是否開到桌面、開機時間。
 3. Andarium kernel `.config` 其餘舊版 Android 相關選項（logger、ion）逐項確認。
 4. Andarium 的 release 簽章驗證在 host 端的確切位置與可替換性（Phase 2 前）。
