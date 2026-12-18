@@ -39,6 +39,13 @@ jobs:
         timeout-minutes: 10
         run: python3 -B tests/tooling/cmake/check_license_headers.py --source-root .
 
+      - name: Host source-tree architecture audit
+        timeout-minutes: 5
+        run: |
+          # Script mode sets no policies; give the audit the project's minimum.
+          printf 'cmake_minimum_required(VERSION 3.27)\ninclude("${SOURCE_ROOT}/scripts/audit-source-tree.cmake")\n' > "$RUNNER_TEMP/audit.cmake"
+          cmake -DSOURCE_ROOT="$PWD" -P "$RUNNER_TEMP/audit.cmake"
+
       - name: Commit messages carry no session link
         timeout-minutes: 5
         env:

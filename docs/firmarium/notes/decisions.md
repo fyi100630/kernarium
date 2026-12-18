@@ -31,7 +31,7 @@
 - 理由：【事實】AOSP 等級的 Android 建置無法在標準 runner 上完成；上游 README 指示使用 release 的預建映像。
 
 ## D7 `ipa.yml` 的 push 觸發（2026-12-18，暫時）
-- 選擇：除 `workflow_dispatch` 外，push 到 `firmarium/main` 且改到 `.github/workflows/ipa.yml` 或 `firmarium/ci/**` 時也跑。
+- 選擇：除 `workflow_dispatch` 外，push 到 `firmarium/main` 時也跑（只改 `docs/**` 或 `*.md` 時不跑）。
 - 理由：default branch 還不是 `firmarium/main` 時，`workflow_dispatch` 無法觸發；CI 管線穩定後移除。
 
 ## D8 授權（2026-12-18，暫定）
@@ -41,3 +41,8 @@
 ## D9 Firmarium 程式碼位置（2026-12-18，暫定）
 - 選擇：頂層 `firmarium/`（`firmarium/ci/` CI 輔助；`firmarium/importer/` Phase 1 的 C++20 importer）。
 - 理由：AGENTS.md 只保留 repo 根目錄的「檔案」，頂層子系統目錄（`android/`、`tools/`…）是既有慣例。
+
+## D10 根目錄的 Firmarium 文件（2026-12-18，已定）
+- 問題：【事實】`scripts/audit-source-tree.cmake` 的 architecture audit 只允許根目錄有 `AGENTS.md`、`CLAUDE.md`、`README.md`，第二次 `ipa` run（50272773333）因 `NOTICE.md`、`Firmarium-PROMPT.md` 失敗。
+- 選項：把兩個檔案移進 `docs/firmarium/`；擴充 audit 的 allowlist。
+- 選擇：擴充 allowlist（只加這兩個檔名），與 AGENTS.md 的 fork override 一致，符合專案 prompt 的 repo 結構。`linux-ci` 同時跑這個 audit，提早抓到。

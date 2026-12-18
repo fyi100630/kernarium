@@ -22,13 +22,13 @@ on:
         description: Home Screen name
         required: true
         default: Firmarium
-  # Bring-up only: lets a change to this pipeline run before firmarium/main is
-  # the default branch (workflow_dispatch needs the file there).
+  # Bring-up only: builds every non-documentation push before firmarium/main
+  # is the default branch (workflow_dispatch needs the file there).
   push:
     branches: [firmarium/main]
-    paths:
-      - .github/workflows/ipa.yml
-      - firmarium/ci/**
+    paths-ignore:
+      - docs/**
+      - "**.md"
 
 permissions:
   contents: read

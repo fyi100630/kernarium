@@ -676,9 +676,10 @@ foreach(QUOTED_PATH IN LISTS ARCHITECTURE_INLINE_PATHS)
 endforeach()
 
 # Keep project documentation together. The root retains only the agent guide,
-# its compatibility link, and the conventional human-facing README.
+# its compatibility link, and the conventional human-facing README, plus the
+# Firmarium fork's notices and project prompt (AGENTS.md fork overrides).
 file(GLOB ROOT_MARKDOWN_DOCUMENTS LIST_DIRECTORIES false "${SOURCE_ROOT}/*.md")
-set(ROOT_MARKDOWN_ALLOWLIST AGENTS.md CLAUDE.md README.md)
+set(ROOT_MARKDOWN_ALLOWLIST AGENTS.md CLAUDE.md README.md NOTICE.md Firmarium-PROMPT.md)
 foreach(ROOT_MARKDOWN_DOCUMENT IN LISTS ROOT_MARKDOWN_DOCUMENTS)
     get_filename_component(ROOT_MARKDOWN_NAME "${ROOT_MARKDOWN_DOCUMENT}" NAME)
     if(NOT ROOT_MARKDOWN_NAME IN_LIST ROOT_MARKDOWN_ALLOWLIST)
