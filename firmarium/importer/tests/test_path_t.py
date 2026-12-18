@@ -8,7 +8,8 @@ synthetic Guest Bundle go through path-t-release.py: the system disk must
 take the bundle's system and the base's vendor, verify against the policy,
 and carry an unsigned-proof manifest; an ext4 system, a bundle without
 system and an existing output are refused; --missing empty puts an empty
-EROFS where the bundle has no product.
+EROFS where the bundle has no product; an ext4 system gets init_boot's
+first-stage fstab an ext4 entry after its EROFS one, and no root files.
 
 Exit status 77 when mkfs.erofs or mke2fs is missing.
 """
@@ -43,6 +44,45 @@ def erofs(path: Path, files: dict[str, str]) -> None:
     assert result.returncode == 0, result.stderr
 
 
+FSTAB = ("/dev/block/by-name/system /system erofs ro wait,first_stage_mount\n"
+         "/dev/block/by-name/vendor /vendor erofs ro wait,first_stage_mount\n")
+
+
+def cpio(files: dict[str, bytes]) -> bytes:
+    out = bytearray()
+    for name, data in list(files.items()) + [("TRAILER!!!", b"")]:
+        mode = 0o100644 if name != "TRAILER!!!" else 0
+        out += b"070701" + b"".join(b"%08X" % v for v in (1, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0,
+                                                          len(name) + 1, 0))
+        out += name.encode() + b"\0"
+        out += bytes(-len(out) % 4)
+        out += data
+        out += bytes(-len(out) % 4)
+    return bytes(out)
+
+
+def boot_v4(ramdisk: bytes) -> bytes:
+    header = bytearray(4096)
+    header[0:8] = b"ANDROID!"
+    header[12:16] = len(ramdisk).to_bytes(4, "little")
+    header[40:44] = (4).to_bytes(4, "little")
+    return bytes(header) + ramdisk + bytes(-len(ramdisk) % 4096)
+
+
+def ramdisk_file(image: bytes, name: str) -> bytes:
+    size = int.from_bytes(image[12:16], "little")
+    rd = image[4096:4096 + size]
+    at = 0
+    while at + 110 <= len(rd):
+        fs, ns = int(rd[at + 54:at + 62], 16), int(rd[at + 94:at + 102], 16)
+        entry = rd[at + 110:at + 110 + ns - 1].decode()
+        data_at = (at + 110 + ns + 3) & ~3
+        if entry == name:
+            return rd[data_at:data_at + fs]
+        at = (data_at + fs + 3) & ~3
+    raise AssertionError(f"{name} is not in the ramdisk")
+
+
 def partition_bytes(disk: Path, layout: Path, name: str) -> bytes:
     part = next(p for p in json.loads(layout.read_text())["system_disk"]["partitions"] if p["name"] == name)
     with disk.open("rb") as f:
@@ -62,7 +102,10 @@ def main() -> int:
         images = work / "base-images"
         images.mkdir()
         for name in NAMES:
-            if name in ("init_boot", "recovery"):
+            if name == "init_boot":
+                (images / "init_boot.img").write_bytes(boot_v4(cpio({
+                    "init": b"\x7fELF", "first_stage_ramdisk/system/etc/fstab.uml": FSTAB.encode()})))
+            elif name == "recovery":
                 (images / f"{name}.img").write_bytes(b"ANDROID!" + bytes(4088) + name.encode() * 100)
             else:
                 erofs(images / f"{name}.img", {"build.prop": f"ro.base.partition={name}\n"})
@@ -129,14 +172,26 @@ def main() -> int:
         assert listing.returncode == 0 and listing.stdout.strip() == "", (listing.returncode, listing.stdout)
         print("ok empty product")
 
+        (base / "root").mkdir()
+        (base / "root/init_boot-magisk.img").write_bytes(b"magisk")
         ext4_bundle = work / "bundle-ext4"
         shutil.copytree(bundle, ext4_bundle)
         (ext4_bundle / "partitions/system.img").unlink()
         made = run("mke2fs", "-q", "-t", "ext4", ext4_bundle / "partitions/system.img", "8M")
         assert made.returncode == 0, made.stderr
-        refused = run(sys.executable, "-B", TOOL, "--bundle", ext4_bundle, "--base", base, "--output", work / "r3")
-        assert refused.returncode == 1 and "EROFS only" in refused.stderr, refused.stderr
-        assert not (work / "r3").exists()
+        ext4_out = work / "release-ext4"
+        result = run(sys.executable, "-B", TOOL, "--bundle", ext4_bundle, "--base", base, "--output", ext4_out)
+        assert result.returncode == 0, result.stderr
+        init_boot = partition_bytes(ext4_out / "guest/system.img", ext4_out / "guest/partition-layout.json",
+                                    "init_boot")
+        fstab = ramdisk_file(init_boot, "first_stage_ramdisk/system/etc/fstab.uml").decode().splitlines()
+        assert fstab[:2] == ["/dev/block/by-name/system /system erofs ro wait,first_stage_mount",
+                             "/dev/block/by-name/system /system ext4 ro wait,first_stage_mount"], fstab
+        assert not any("vendor ext4" in line for line in fstab), fstab
+        assert ramdisk_file(init_boot, "init") == b"\x7fELF"
+        assert not (ext4_out / "root").exists(), "an ext4 release carries no Magisk root files"
+        assert "root" not in json.loads((ext4_out / "release-manifest.json").read_text())
+        print("ok ext4 system")
         refused = run(sys.executable, "-B", TOOL, "--bundle", bundle, "--base", base, "--output", out)
         assert refused.returncode == 1 and "already exists" in refused.stderr, refused.stderr
         manifest["path"]["suggested"] = "L"

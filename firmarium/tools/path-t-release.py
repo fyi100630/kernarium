@@ -17,8 +17,12 @@ release's own disk policy. The release manifest says it is an unsigned proof
 and names the imported build; the rest of the base release (kernel, boot
 command line, support files, root files) is copied unchanged.
 
-The base fstab mounts system, system_ext and product as EROFS only, so an
-ext4 partition is refused unless --allow-ext4 is given.
+The base's first-stage fstab (first_stage_ramdisk/system/etc/fstab.uml in
+init_boot) mounts system, system_ext and product as EROFS only. When the
+bundle gives one of them as ext4, init_boot is rebuilt with an ext4 entry
+right after that partition's EROFS entry: first-stage init tries adjacent
+entries of one mount point in order. The base's Magisk root files are made
+from its own init_boot, so such a release carries none (root is off).
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ UBD_DISK = ROOT / "android/lineage-24/tools/ubd-disk.py"
 DISK_POLICY = ROOT / "android/lineage-24/support/image/disk-policy.json"
 BASE_PARTITIONS = ("init_boot", "recovery", "system", "system_ext", "product", "vendor", "odm")
 FROM_BUNDLE = ("system", "system_ext", "product")
+FSTAB = "first_stage_ramdisk/system/etc/fstab.uml"
 RELEASE_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 EROFS_MAGIC = 0xE0F5E1E2
 
@@ -74,6 +79,75 @@ def empty_erofs(path: Path) -> None:
     block[2048:2048 + 32] = inode
     block[2080:2080 + len(dirents)] = dirents
     path.write_bytes(bytes(block))
+
+
+def cpio_replace(archive: bytes, name: str, transform) -> bytes:
+    """Rewrite a newc cpio archive with TRANSFORM applied to the data of the
+    regular file NAME; every other entry is copied unchanged."""
+    out = bytearray()
+    at, found = 0, False
+    while at + 110 <= len(archive):
+        if archive[at:at + 6] not in (b"070701", b"070702"):
+            if archive[at] == 0:  # padding between concatenated archives
+                out.append(0)
+                at += 1
+                continue
+            raise ReleaseError("init_boot's ramdisk is not a newc cpio archive")
+        header = bytearray(archive[at:at + 110])
+        size = int(header[54:62], 16)
+        name_size = int(header[94:102], 16)
+        entry_name = archive[at + 110:at + 110 + name_size - 1].decode()
+        data_at = (at + 110 + name_size + 3) & ~3
+        data = archive[data_at:data_at + size]
+        if entry_name == name:
+            data = transform(data)
+            header[54:62] = b"%08X" % len(data)
+            found = True
+        out += header + archive[at + 110:data_at] + data
+        while len(out) % 4:
+            out.append(0)
+        at = (data_at + size + 3) & ~3
+    out += archive[at:]
+    if not found:
+        raise ReleaseError(f"init_boot's ramdisk has no {name}")
+    return bytes(out)
+
+
+def add_ext4_fstab_entries(fstab: bytes, partitions: list[str]) -> bytes:
+    lines = fstab.decode().splitlines()
+    out = []
+    for line in lines:
+        out.append(line)
+        fields = line.split()
+        for name in partitions:
+            if len(fields) >= 3 and fields[0] == f"/dev/block/by-name/{name}" and fields[2] == "erofs":
+                out.append(" ".join([fields[0], fields[1], "ext4", "ro", *fields[4:]]))
+    missing = [n for n in partitions if not any(l.split()[:3] == [f"/dev/block/by-name/{n}", f"/{n}", "ext4"]
+                                                for l in out if l.split())]
+    if missing:
+        raise ReleaseError(f"the base fstab has no EROFS entry for {', '.join(missing)}")
+    return ("\n".join(out) + "\n").encode()
+
+
+def patch_init_boot(source: Path, destination: Path, partitions: list[str]) -> None:
+    """Rebuild a kernel-less boot image (header version 4) whose ramdisk's
+    first-stage fstab also mounts PARTITIONS as ext4. The boot signature
+    section is dropped (the guest does not verify boot images)."""
+    image = source.read_bytes()
+    if image[:8] != b"ANDROID!" or struct.unpack_from("<I", image, 40)[0] != 4:
+        raise ReleaseError("the base init_boot is not a boot image of header version 4")
+    kernel_size, ramdisk_size = struct.unpack_from("<II", image, 8)
+    if kernel_size:
+        raise ReleaseError("the base init_boot carries a kernel")
+    ramdisk = image[4096:4096 + ramdisk_size]
+    if ramdisk[:6] not in (b"070701", b"070702"):
+        raise ReleaseError("init_boot's ramdisk is compressed; only an uncompressed one is patched")
+    patched = cpio_replace(ramdisk, FSTAB, lambda data: add_ext4_fstab_entries(data, partitions))
+    header = bytearray(image[:4096])
+    struct.pack_into("<I", header, 12, len(patched))
+    struct.pack_into("<I", header, 1580, 0)  # boot_signature_size
+    body = patched + bytes(-len(patched) % 4096)
+    destination.write_bytes(bytes(header) + body)
 
 
 def filesystem_of(path: Path) -> str:
@@ -152,6 +226,7 @@ def build(args: argparse.Namespace) -> Path:
     images.mkdir(parents=True)
     chosen: dict[str, str] = {}
     overrides: list[str] = []
+    ext4: list[str] = []
     try:
         disk = base / "guest/system.img"
         for name in BASE_PARTITIONS:
@@ -162,10 +237,8 @@ def build(args: argparse.Namespace) -> Path:
             if name in bundle_parts:
                 source = (bundle / bundle_parts[name]["file"]).resolve()
                 fs = filesystem_of(source)
-                if fs == "ext4" and not args.allow_ext4:
-                    raise ReleaseError(
-                        f"the bundle's {name} is ext4; the base fstab mounts {name} as EROFS only "
-                        "(--allow-ext4 builds the disk anyway)")
+                if fs == "ext4":
+                    ext4.append(name)
                 if fs not in ("erofs", "ext4"):
                     raise ReleaseError(f"the bundle's {name} holds no file system")
                 overrides.append(f"{name}={source}")
@@ -175,6 +248,10 @@ def build(args: argparse.Namespace) -> Path:
                 empty_erofs(target)
                 overrides.append(f"{name}={target}")
                 chosen[name] = "empty"
+        if ext4:
+            patch_init_boot(images / "init_boot.img", work / "init_boot-ext4.img", ext4)
+            overrides.append(f"init_boot={work / 'init_boot-ext4.img'}")
+            chosen["init_boot"] = "base, fstab with ext4 " + ", ".join(ext4)
         guest = work / "guest"
         command = [sys.executable, "-B", str(UBD_DISK), "assemble", "--policy", str(DISK_POLICY),
                    "--images-dir", str(images), "--output-dir", str(guest)]
@@ -185,8 +262,8 @@ def build(args: argparse.Namespace) -> Path:
             raise ReleaseError(f"ubd-disk.py assemble failed: {result.stderr.strip() or result.stdout.strip()}")
 
         staged = work / "release"
-        shutil.copytree(base, staged, ignore=shutil.ignore_patterns("guest", "release-manifest.json"),
-                        copy_function=shutil.copy2)
+        ignored = ["guest", "release-manifest.json"] + (["root"] if ext4 else [])
+        shutil.copytree(base, staged, ignore=shutil.ignore_patterns(*ignored), copy_function=shutil.copy2)
         (staged / "guest").mkdir()
         os.replace(guest / "system.img", staged / "guest/system.img")
         os.replace(guest / "partition-layout.json", staged / "guest/partition-layout.json")
@@ -212,6 +289,11 @@ def build(args: argparse.Namespace) -> Path:
             out_android["sdk"] = android["sdk"]
         for key in ("build_id", "product"):
             out_android.pop(key, None)
+        if ext4:
+            # The base's Magisk files are made from its own init_boot.
+            out.pop("root", None)
+            out["inventory"] = [item for item in out.get("inventory", [])
+                                if not str(item.get("path", "")).startswith("root/")]
         out.setdefault("producer", {})["firmarium_path_t"] = {
             "base_release_id": base_manifest.get("release_id"),
             "bundle_source": manifest.get("source", {}).get("name"),
@@ -248,7 +330,6 @@ def main() -> int:
     parser.add_argument("--missing", choices=("andarium", "empty"), default="andarium",
                         help="system_ext or product the bundle lacks: the base's, or an empty EROFS")
     parser.add_argument("--release-id", help="the proof's release ID (default: from the system's SHA-256)")
-    parser.add_argument("--allow-ext4", action="store_true", help="accept ext4 system partitions")
     parser.add_argument("--force", action="store_true", help="build even when the bundle does not suggest T")
     parser.add_argument("--empty-erofs", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
