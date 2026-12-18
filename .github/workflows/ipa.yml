@@ -82,18 +82,20 @@ jobs:
         timeout-minutes: 20
         run: xcodebuild -downloadComponent MetalToolchain
 
-      - name: Python 3.13
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-
       - name: Host build tools
         timeout-minutes: 20
         run: |
-          brew install autoconf automake libtool gettext gperf groff make
+          # Homebrew's Python links Homebrew's current liblzma, which decodes
+          # the release's xz members (setup-python's build refused them).
+          brew install python@3.13 xz autoconf automake libtool gettext gperf groff make
+          PY="$(brew --prefix python@3.13)/bin"
+          export PATH="$PY:$PATH"
+          echo "$PY" >> "$GITHUB_PATH"
           echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
-          python3 -m venv .build/gpu-tools-venv
+          python3.13 -c 'import lzma, sys; print(sys.version, lzma.is_check_supported(lzma.CHECK_SHA256))'
+          ln -sf "$PY/python3.13" "$PY/python3"
+          python3.13 -m venv .build/gpu-tools-venv
           .build/gpu-tools-venv/bin/pip install --quiet meson mako pyyaml packaging
           .build/gpu-tools-venv/bin/meson --version
           # Patch series are applied with git am, which needs an identity; it
@@ -101,9 +103,14 @@ jobs:
           git config --global user.name "firmarium-ci"
           git config --global user.email "firmarium-ci@users.noreply.github.com"
 
+      # Early, so a problem with the prebuilts shows before the long builds.
+      - name: Fetch accepted upstream prebuilts
+        timeout-minutes: 40
+        run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
+
       - name: Restore iOS device dependency prefixes
         id: deps
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: |
             .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
@@ -124,16 +131,22 @@ jobs:
           dependencies/prepare.sh --product apple-gpu-vulkan-experiment
           dependencies/build-apple-gpu.sh --platform ios --jobs 3
 
+      # Saved right away, so a later failing step does not lose the prefixes.
+      - name: Save iOS device dependency prefixes
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+            .build/dependencies/ios-device-arm64/network
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
       - name: Prepare andarium-accessibility (Acknowledgements inputs)
         timeout-minutes: 30
         run: dependencies/prepare.sh --product andarium-accessibility
 
       - name: Disk after dependencies
         run: df -h /
-
-      - name: Fetch accepted upstream prebuilts
-        timeout-minutes: 40
-        run: firmarium/ci/fetch-prebuilts.sh "$RUNNER_TEMP/prebuilts"
 
       - name: Build Android runtime frameworks
         timeout-minutes: 90
