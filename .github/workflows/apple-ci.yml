@@ -10,6 +10,8 @@ on:
     branches: ["firmarium/**"]
     paths:
       - .github/workflows/apple-ci.yml
+      - firmarium/importer/**
+      - dependencies/build-ios-importer.sh
       - .github/actions/**
       - darwin/**
       - kernel/**
@@ -54,7 +56,7 @@ jobs:
         if: steps.deps.outputs.cache-hit != 'true'
         timeout-minutes: 120
         run: |
-          dependencies/prepare.sh --product macos
+          firmarium/ci/retry.sh dependencies/prepare.sh --product macos
           dependencies/build.sh --jobs 3
 
       - name: Save macos dependency prefix
@@ -71,3 +73,74 @@ jobs:
       - name: Disk
         if: always()
         run: df -h /
+
+  # The importer on Apple clang and libc++, against Homebrew's codec
+  # libraries (a portability check, not the app's prefix).
+  importer-macos:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Codec libraries and fixture tools
+        timeout-minutes: 15
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install ninja xz brotli zstd lz4 erofs-utils e2fsprogs
+          echo "$(brew --prefix e2fsprogs)/sbin" >> "$GITHUB_PATH"
+
+      - name: Build
+        timeout-minutes: 15
+        run: |
+          cmake -S firmarium/importer -B build -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+          cmake --build build
+
+      - name: Tests
+        timeout-minutes: 15
+        run: ctest --test-dir build --output-on-failure --timeout 600
+
+  # The ios-importer prefix (zstd, liblzma) and the importer library built
+  # for the iOS device against it.
+  importer-ios:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Runner set-up
+        timeout-minutes: 40
+        uses: ./.github/actions/macos-setup
+
+      - name: Restore ios-importer prefix
+        id: deps
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/dependencies/ios-device-arm64/importer
+          key: deps-ios-importer-${{ hashFiles('dependencies/manifest.tsv', 'dependencies/build-ios-importer.sh', 'dependencies/build-common.sh', 'dependencies/cmake/**', 'dependencies/platforms/ios-device-importer-arm64.tsv') }}
+
+      - name: Prepare and build the ios-importer prefix
+        if: steps.deps.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: |
+          firmarium/ci/retry.sh dependencies/prepare.sh --product ios-importer
+          dependencies/build-ios-importer.sh --platform ios --jobs 3
+
+      - name: Save ios-importer prefix
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .build/dependencies/ios-device-arm64/importer
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Importer library for the iOS device
+        timeout-minutes: 15
+        run: |
+          dependencies/build-ios-importer.sh --platform ios --verify-only
+          cmake -S firmarium/importer -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+            -DFIRMARIUM_IOS_IMPORTER_PREFIX="$PWD/.build/dependencies/ios-device-arm64/importer"
+          cmake --build build-ios
+          lipo -info build-ios/libfirmarium_importer.a
