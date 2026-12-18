@@ -37,3 +37,9 @@
 | 合計 | 約 61 分 |
 
 - 標準 runner 的同時 macOS job 數有限：ipa run 50309974238 在排隊 15 分鐘後沒拿到 runner 就被取消（job 沒有任何 step），之後手動 re-run。
+
+## guest-boot simulator 加 ext4 lane（2026-12-18，run 50325663409，成功）
+
+- 【事實】`ext4-bundle`（ubuntu-latest）：carve system → `firmarium-fs extract` → `mke2fs -t ext4 -d` → import，約 4 分；artifact 約 542 MiB，保留 1 天。
+- 【事實】第一次嘗試的 `simulator` job 排隊 15 分鐘沒拿到 macOS runner 就被取消（0 個 step），re-run failed jobs 後第二次嘗試正常下載第一次的 artifact。
+- 【事實】`simulator` job 69 分：三次第一次開機測試各 513、538、478 秒（上游 release、round-trip Path T、ext4 Path T），都是 `TEST SUCCEEDED`。

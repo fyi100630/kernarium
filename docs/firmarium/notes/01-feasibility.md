@@ -103,7 +103,7 @@ Kernarium 基準：上游 `main` `25a7873`。
 ## 10. Phase 1 期間的新發現（2026-12-18）
 
 - 【事實】Andarium release r39 的 system、system_ext、product、vendor 四個 EROFS 分區只用 **zstd** 壓縮（superblock `available_compr_algs=0x8`）。importer 已支援並以真實資料驗證：四個分區 7,164 個檔案、約 2 GiB 全部讀出無錯；125 個 jar/apk/apex（377 MiB）的 ZIP CRC 全部正確。Ubuntu 的 `fsck.erofs` 1.7.1 不支援 zstd，不能當比對基準。
-- 【事實】Andarium 的 `fstab.uml` 把 system、system_ext、product、vendor、odm 都寫成 `erofs ro wait,first_stage_mount`，**沒有 ext4 的備援行**。所以 ext4 的 GSI／廠商 system 在 Path T 下會在 first stage mount 失敗。【事實】first stage 讀的 fstab 在 init_boot ramdisk 的 `first_stage_ramdisk/system/etc/fstab.uml`（ramdisk 是未壓縮的 newc cpio）；LineageOS 24 的 `FirstStageMount::MountPartition`（`init/first_stage_mount.cpp:217-225`）會依序嘗試同一 mount point 的相鄰 fstab 項目，直到一個成功。所以只要在 init_boot 的 fstab 裡，緊接在 EROFS 那行後面加一行 ext4，不必改 vendor。`path-t-release.py` 已實作：只重建 init_boot（35 個 cpio 項目只有 fstab 改變）、拿掉 boot signature 區段、不帶 base 的 Magisk root 檔案（它們由原本的 init_boot 產生）。【推測】ext4 system 實際開機尚未驗證。
+- 【事實】Andarium 的 `fstab.uml` 把 system、system_ext、product、vendor、odm 都寫成 `erofs ro wait,first_stage_mount`，**沒有 ext4 的備援行**。所以 ext4 的 GSI／廠商 system 在 Path T 下會在 first stage mount 失敗。【事實】first stage 讀的 fstab 在 init_boot ramdisk 的 `first_stage_ramdisk/system/etc/fstab.uml`（ramdisk 是未壓縮的 newc cpio）；LineageOS 24 的 `FirstStageMount::MountPartition`（`init/first_stage_mount.cpp:217-225`）會依序嘗試同一 mount point 的相鄰 fstab 項目，直到一個成功。所以只要在 init_boot 的 fstab 裡，緊接在 EROFS 那行後面加一行 ext4，不必改 vendor。`path-t-release.py` 已實作：只重建 init_boot（35 個 cpio 項目只有 fstab 改變）、拿掉 boot signature 區段、不帶 base 的 Magisk root 檔案（它們由原本的 init_boot 產生）。【事實】ext4 system 實際開機已驗證：guest-boot run 50325663409 把 Andarium 的 system 轉成 ext4（保留 SELinux label、capability、owner）、匯入、組成 Path T proof 後，Simulator 的第一次開機測試 478 秒通過。system disk 裡的 system 分區只有 ext4 檔案系統，EROFS 那行不可能掛上，所以開機成功代表新增的 ext4 fstab 行確實生效。
 - 【事實】round-trip 驗證：把 Andarium 自己的五個分區打包成 ZIP → `firmarium-import` → `path-t-release.py` 重組，得到的 system disk 與上游發布的 **SHA-256 完全相同**（`4d54991a…`），也通過上游 `ubd-disk.py verify --hash --policy`。
 - 【事實】macOS launcher（`tools/boot_android.py --release DIR`）只要求 release 目錄有 manifest、kernel command line、`guest/system.img` 與 layout，以及 manifest 的 release ID、fingerprint、build number、security patch 欄位；`path-t-release.py` 產生的 unsigned-proof release 符合這些條件。
 - 【事實】Andarium 已有「Create bug report」：Android `bugreportz` 加上 container-scrubbed 的 host session／MetricKit 紀錄（`BugReportAttachments`，`Andarium/README.md`）。guest 能開機時，§5.1 的診斷需求已由上游滿足；guest 開不了機（沒有 adb）而且 build 沒有 feedback 收件位址時，還缺一個匯出 host 端開機紀錄的入口。
@@ -118,7 +118,7 @@ Kernarium 基準：上游 `main` `25a7873`。
 ## 11. 待驗證清單（下一步）
 
 1. ~~第一個 `ipa` run 的成敗、時間、磁碟、IPA 大小~~（已完成，見 `ci-budget.md`）。
-2. `guest-boot`：標準 macOS runner 能否把 guest 開到 `sys.boot_completed`。
+2. ~~`guest-boot`：標準 macOS runner 能否開機~~（Simulator lane 可以，見 §10；macOS launcher 不行）。
 3. Gate 0 實機：iLoader 安裝、可用記憶體、是否開到桌面、開機時間。
-3. Andarium kernel `.config` 其餘舊版 Android 相關選項（logger、ion）逐項確認。
-4. Andarium 的 release 簽章驗證在 host 端的確切位置與可替換性（Phase 2 前）。
+4. Andarium kernel `.config` 其餘舊版 Android 相關選項（logger、ion）逐項確認。
+5. Andarium 的 release 簽章驗證在 host 端的確切位置與可替換性（Phase 2 前）。
