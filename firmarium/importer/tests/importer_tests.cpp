@@ -621,9 +621,9 @@ Buffer tarEntry(const std::string &name, const Buffer &data)
 	put8(h, 0);
 	putText(h, "0000000");
 	put8(h, 0);
-	char size[13];
+	char size[32];
 	std::snprintf(size, sizeof size, "%011llo", static_cast<unsigned long long>(data.size()));
-	putText(h, size);
+	putText(h, std::string_view(size).substr(0, 11));
 	put8(h, 0);
 	putText(h, "00000000000");
 	put8(h, 0);
@@ -637,7 +637,7 @@ Buffer tarEntry(const std::string &name, const Buffer &data)
 	unsigned sum = 0;
 	for (const std::byte x : h)
 		sum += static_cast<unsigned>(x);
-	char chk[8];
+	char chk[16];
 	std::snprintf(chk, sizeof chk, "%06o", sum);
 	std::memcpy(h.data() + 148, chk, 7);
 	h.insert(h.end(), data.begin(), data.end());
@@ -665,7 +665,7 @@ Buffer cpioArchive(const std::vector<std::pair<std::string, std::string>> &files
 {
 	Buffer c;
 	auto entry = [&](const std::string &name, const std::string &data, unsigned mode) {
-		char h[111];
+		char h[160];
 		std::snprintf(h, sizeof h, "070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X", 1u, mode, 0u, 0u,
 			1u, 0u, static_cast<unsigned>(data.size()), 0u, 0u, 0u, 0u, static_cast<unsigned>(name.size() + 1), 0u);
 		putText(c, std::string_view(h, 110));
