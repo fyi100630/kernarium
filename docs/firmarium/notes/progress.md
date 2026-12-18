@@ -96,6 +96,7 @@
 3. 【事實】guest-boot run 50355900321（commit 5b49455）：Simulator 上三次第一次開機都通過。上游 release 331 秒；`FirmwareImportUITests` 在 app 裡匯入 1,078,907,504 bytes 的韌體 ZIP（上游自己的四個分區）、重開 app、設定並開到第一次開機結束，共 436 秒；ext4 Path T 491 秒。
 4. 【事實】停止畫面新增「Share diagnostics」：一個 zip，內容是 `BugReportAttachments` 的 host 紀錄（含開機 console）、失敗畫面的報告、entitlement、匯入紀錄（`firmarium-import.log`、bundle 與 Path T 紀錄），透過分享選單存到「檔案」。【事實】Simulator 編譯通過；【推測】還沒有 UI 測試實際按過這個按鈕。
 5. 【事實】apple-ci run 50347787203 的 `check-unit` 在聯集 baseline 下通過。
+6. 【事實】`ipa` run 50355900343（第 3 次嘗試才拿到 runner）：device 版 Release archive 連結 `libfirmarium.a`（arm64）成功，上游的 `check-embedded-artifacts`、`check-release-archive` 都通過；artifact `firmarium-v0.0.1-build15-ipa`（1,273,844,550 B）與 proof IPA（1,277,838,291 B）。
 
 注意：
-- 【事實】`xcode-27` 的 job 常因為「The job was not acquired by Runner of type hosted even after multiple attempts」在排隊 15 分鐘後被取消（ipa 50351738983、50355900343 兩次）；同一時間大多只分到一台 macOS runner。push 時避免同時觸發多個 macOS workflow。6. 【事實】`ipa` run 50355900343（第 3 次嘗試才拿到 runner）：device 版 Release archive 連結 `libfirmarium.a`（arm64）成功，上游的 `check-embedded-artifacts`、`check-release-archive` 都通過；artifact `firmarium-v0.0.1-build15-ipa`（1,273,844,550 B）與 proof IPA（1,277,838,291 B）。
+- 【事實】`xcode-27` 的 job 常因為「The job was not acquired by Runner of type hosted even after multiple attempts」在排隊 15 分鐘後被取消（ipa 50351738983、50355900343 兩次）；同一時間大多只分到一台 macOS runner。push 時避免同時觸發多個 macOS workflow。
