@@ -8,7 +8,7 @@
 - 工作 branch：`firmarium/main`。
 - Gate 0 IPA：`ipa` run 50276255378，artifact `firmarium-v0.0.1-build4-ipa`（bundle ID `dev.firmarium.app`，名稱 Firmarium，2026-12-25 到期）。
 - 下一步：不需實機的工作已做完（見「續五」）。接下來需要使用者：Gate 0 實機、Gate 1 的韌體來源、bundle ID 確認。
-- 最新 IPA：`ipa` run 50355900343，`firmarium-v0.0.1-build15-ipa`（含 app 內匯入與 Share diagnostics）與 `firmarium-v0.0.1-build15-path-t-proof-ipa`，2026-12-25 到期。需要實機或使用者決定的事見 Gate 0 待辦。
+- 最新 IPA：`ipa` run 50453325773，`firmarium-v0.0.1-build16-ipa`（含 app 內匯入、Share diagnostics、GSI 的 carries 與以 build 命名的映像），2026-12-26 到期。使用者只有 1 個簽名名額，所以只裝這個，不裝 proof IPA。需要實機或使用者決定的事見 Gate 0 待辦。
 
 ## 2026-12-18 session 1
 
@@ -119,3 +119,5 @@
   - DerpFest 17.0 GSI（arm64-ab，GApps，20261204），SHA-256 `1d7898a88d0ffed1fc8508eeef57399a429a011405ce92c8ddb14f6e67aefd3f`（與發布頁相同）：xz 1,850,960,188 B → ext4 system 4,588,216,320 B；CP2A.260605.016，SDK 37，路徑 T，carries system_ext、product；系統碟 4,708,859,904 B，verify 通過，兩個實作逐 byte 相同。
 - 【事實】兩個 GSI 的 system 幾乎沒有全零區塊（EvoX < 1%），稀疏檔省不了空間。手機上匯入時的峰值大約是：「檔案」交出的副本（1.5–1.9 GB）＋ bundle 的 system（約 4.3 GB）＋ release（約 4.7 GB）≈ 11 GB，完成後剩下 release 加資料碟。
 - 【推測】兩者都是 GApps 版本，在 6 GB RAM 的 iPhone 12 Pro Max 上可能偏吃記憶體；開機能否完成要等實機。
+- 【事實】原因：這個 fork 的 Actions 曾被停用（使用者在 Actions 頁面看到 disabled 的提示，重新啟用後就恢復了）。停用期間的兩次 push（`5d56d5c`、`f040b84`）都沒有建立 run，也不會補跑；之後 `5449a9f` 的 push 正常觸發。帳號的 Budgets 頁面上五個 $0 budget 都顯示「Usage blocked」，但花費都是 $0，【推測】和這次停用無關。
+- 【事實】`5449a9f`：「檔案」交出的副本在 importer 解開之後就刪除，GSI 匯入的空間峰值約少 1.5–1.9 GB。ipa run 50453325773 成功，產出 `firmarium-v0.0.1-build16-ipa`（1,273,846,933 B）。
