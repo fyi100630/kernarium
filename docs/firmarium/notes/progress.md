@@ -108,3 +108,14 @@
 - 【事實】第一個真實韌體，在 VM 上解析（映像不進 git、不進 CI，用完刪除）：Android 17 AOSP GSI，aosp_arm64，CP2A.260605.012，SHA-256 `8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75`（954,207,230 B）。ZIP 裡有 `system.img`（ext4，1,904,779,264 B）、`vbmeta.img`、`build.prop`。匯入 14 秒；SDK 37、Treble、arm64，建議路徑 T；init 有 83 個 service、174 個 trigger。
 - 【事實】這個 GSI 的 `/system_ext`、`/product` 是 symlink，指向 `/system/system_ext`、`/system/product`，兩者都有完整內容；Andarium 自己的 system 剛好相反（`/system/system_ext` 是 symlink 指向 `/system_ext`）。原本的組法會把 LineageOS 的 system_ext／product 掛在 GSI 上，【推測】很可能 crash。改成：importer 在 system 分區記下 `carries`，兩個組裝器都把這些分區的 fstab 行拿掉，slot 改放空 EROFS。在這個 GSI 上 Python 與 C++ 的輸出逐 byte 相同，`ubd-disk.py verify --hash --policy` 通過，系統碟 2,025,422,848 B。
 - 【推測】還沒開機驗證：真實 GSI 不能進 CI，要等實機。
+
+## 2026-12-19 session 1（續七）：EvoX 與 DerpFest
+
+- 【使用者提供】Gate 1 用 Evolution X，有 DerpFest 更好；bundle ID `dev.firmarium.app` 確認。
+- 【事實】GitHub 在 2026-12-18 約 19:58Z 有一段 runner 連不上 github.com（linux-ci 34 的 checkout 失敗），之後 `5d56d5c` 的 push 沒有觸發任何 workflow。
+- 【事實】importer 的 bug：GSI 通常只有一個以 build 命名的映像（例如 `…-GSI_treble_arm64-ab-…img.xz`），原本只靠檔名判斷分區，所以會回報找不到 system。改成：檔名認不出來、但檔案系統裡有 Android system（`/system/build.prop` 加 `/system/framework`，或舊式的 `/build.prop` 加 `/framework`）時，就當成 system。fixture 有以 build 命名的 xz GSI，以及不含 system 的 `cust.img` 被拒。
+- 【事實】VM 解析（映像用完刪除，只記 metadata）：
+  - Evolution X 12.4 GSI（arm64-ab，GApps，20261201），SHA-256 `97807d3ad821df5fd0c1ba3c67402d4e5de3fdcf4afb230f7b2ab2906d4df821`：xz 1,539,954,492 B → ext4 system 4,273,803,264 B；CP2A.260605.016，SDK 37，路徑 T，carries system_ext、product；系統碟 4,394,446,848 B，verify 通過，Python 與 C++ 逐 byte 相同。
+  - DerpFest 17.0 GSI（arm64-ab，GApps，20261204），SHA-256 `1d7898a88d0ffed1fc8508eeef57399a429a011405ce92c8ddb14f6e67aefd3f`（與發布頁相同）：xz 1,850,960,188 B → ext4 system 4,588,216,320 B；CP2A.260605.016，SDK 37，路徑 T，carries system_ext、product；系統碟 4,708,859,904 B，verify 通過，兩個實作逐 byte 相同。
+- 【事實】兩個 GSI 的 system 幾乎沒有全零區塊（EvoX < 1%），稀疏檔省不了空間。手機上匯入時的峰值大約是：「檔案」交出的副本（1.5–1.9 GB）＋ bundle 的 system（約 4.3 GB）＋ release（約 4.7 GB）≈ 11 GB，完成後剩下 release 加資料碟。
+- 【推測】兩者都是 GApps 版本，在 6 GB RAM 的 iPhone 12 Pro Max 上可能偏吃記憶體；開機能否完成要等實機。
