@@ -57,7 +57,7 @@
 
 1. 把韌體檔（例如 GSI 的 `system.img`、OTA／recovery ZIP、`payload.bin`、`super.img`、Odin `.tar.md5`、factory `.tgz`）從電腦傳到 iPhone 的「檔案」app。
 2. 打開 app。如果已經有虛擬機器，先在首頁的 Profiles 建一個新的 profile，選它為下次啟動，再關掉 app 重開，讓畫面停在「No virtual machine yet」。
-3. 按「Import Android firmware」（繁中介面是「匯入Android韌體」），選剛剛那個檔案。【事實】選取時「檔案」會先複製一份到 app 裡（copy 模式，`Shared/CopyDocumentPicker.swift`）。以 DerpFest 17.0 或 Evolution X 12.4 的 GSI 為例，匯入過程中大約需要 11 GB 的剩餘空間，完成後約佔 4.7 GB（加上虛擬機器的資料碟）。
+3. 按「Import Android firmware」（繁中介面是「匯入Android韌體」），選剛剛那個檔案。【事實】選取時「檔案」會先複製一份到 app 裡（copy 模式，`Shared/CopyDocumentPicker.swift`）。副本在解開之後就會刪掉。以 DerpFest 17.0 或 Evolution X 12.4 的 GSI 為例，匯入過程中大約需要 10 GB 的剩餘空間，完成後約佔 4.7 GB（加上虛擬機器的資料碟）。
 4. 等卡片顯示「Firmware imported」。【事實】匯入會保留至少 1 GiB 的剩餘空間（`LiveFirmwareImporter.reserveBytes`），空間不夠時會失敗，並說明原因。
 5. 關掉 app 再打開，按「Set up virtual machine」→「Create」→「Start and set up」。
 6. 【事實】目前只支援 Path T：Android 16 以上（SDK ≥ 36）、arm64、Treble 的 system。其他韌體會被拒絕，卡片上會顯示 importer 的英文原因。

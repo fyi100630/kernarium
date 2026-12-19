@@ -82,6 +82,9 @@ struct LiveFirmwareImporter: FirmwareImporting {
             firmarium_import(
                 file.path, bundle.path, nil, Self.reserveBytes, log, context, nil, 0, error, errorSize)
         }
+        // The bundle holds what the assembly reads: a copy Files made for this pick (`PickedFolder`) goes now,
+        // which leaves its size free for the system disk. A file elsewhere (a harness's) is never touched.
+        if Self.isPickedCopy(file) { try? manager.removeItem(at: file) }
         var release = [CChar](repeating: 0, count: 128)
         try job.call(cancelledWith: Int32(FIRMARIUM_IMPORT_CANCELLED)) { log, context, error, errorSize in
             firmarium_assemble_path_t(
@@ -99,6 +102,12 @@ struct LiveFirmwareImporter: FirmwareImporting {
         var excluded = target
         try? excluded.setResourceValues(values)
         return summary
+    }
+
+    /// Whether `file` is a copy the picker made, in the folder of the picks.
+    nonisolated static func isPickedCopy(_ file: URL) -> Bool {
+        let picks = PickedFolder.directory.resolvingSymlinksInPath().path + "/"
+        return PickedFolder.isInTemporaryDirectory(file) && file.resolvingSymlinksInPath().path.hasPrefix(picks)
     }
 
     /// "Android 17, Generic System": the release and the model the
