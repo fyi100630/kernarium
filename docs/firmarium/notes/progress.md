@@ -121,3 +121,4 @@
 - 【推測】兩者都是 GApps 版本，在 6 GB RAM 的 iPhone 12 Pro Max 上可能偏吃記憶體；開機能否完成要等實機。
 - 【事實】原因：這個 fork 的 Actions 曾被停用（使用者在 Actions 頁面看到 disabled 的提示，重新啟用後就恢復了）。停用期間的兩次 push（`5d56d5c`、`f040b84`）都沒有建立 run，也不會補跑；之後 `5449a9f` 的 push 正常觸發。帳號的 Budgets 頁面上五個 $0 budget 都顯示「Usage blocked」，但花費都是 $0，【推測】和這次停用無關。
 - 【事實】`5449a9f`：「檔案」交出的副本在 importer 解開之後就刪除，GSI 匯入的空間峰值約少 1.5–1.9 GB。ipa run 50453325773 成功，產出 `firmarium-v0.0.1-build16-ipa`（1,273,846,933 B）。
+- 【事實】guest-boot run 50453325798（`5449a9f`）：Simulator 上三次第一次開機都通過。上游 release 331 秒、app 內匯入 245 秒、ext4 Path T 442 秒。
