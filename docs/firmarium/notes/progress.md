@@ -100,3 +100,11 @@
 
 注意：
 - 【事實】`xcode-27` 的 job 常因為「The job was not acquired by Runner of type hosted even after multiple attempts」在排隊 15 分鐘後被取消（ipa 50351738983、50355900343 兩次）；同一時間大多只分到一台 macOS runner。push 時避免同時觸發多個 macOS workflow。
+
+## 2026-12-19 session 1（續六）：Gate 1 候選與第一個真實 GSI
+
+- 【使用者提供】只剩 1 個簽名名額：實機只裝正式版 IPA（build15 之後的都可以在 app 裡匯入）。
+- 候選來自 AEmulator Plus 的 ROM 目錄（社群投稿，477 筆；Android 16 以上大約 60 筆）。只讀目錄的 metadata，tracked 檔案不記下載來源。
+- 【事實】第一個真實韌體，在 VM 上解析（映像不進 git、不進 CI，用完刪除）：Android 17 AOSP GSI，aosp_arm64，CP2A.260605.012，SHA-256 `8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75`（954,207,230 B）。ZIP 裡有 `system.img`（ext4，1,904,779,264 B）、`vbmeta.img`、`build.prop`。匯入 14 秒；SDK 37、Treble、arm64，建議路徑 T；init 有 83 個 service、174 個 trigger。
+- 【事實】這個 GSI 的 `/system_ext`、`/product` 是 symlink，指向 `/system/system_ext`、`/system/product`，兩者都有完整內容；Andarium 自己的 system 剛好相反（`/system/system_ext` 是 symlink 指向 `/system_ext`）。原本的組法會把 LineageOS 的 system_ext／product 掛在 GSI 上，【推測】很可能 crash。改成：importer 在 system 分區記下 `carries`，兩個組裝器都把這些分區的 fstab 行拿掉，slot 改放空 EROFS。在這個 GSI 上 Python 與 C++ 的輸出逐 byte 相同，`ubd-disk.py verify --hash --policy` 通過，系統碟 2,025,422,848 B。
+- 【推測】還沒開機驗證：真實 GSI 不能進 CI，要等實機。

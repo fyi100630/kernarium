@@ -47,7 +47,7 @@
 【事實】`ipa` workflow 每次 run 還會產出第二個 artifact `firmarium-v<版本>-build<號碼>-path-t-proof-ipa`：Debug configuration，內建由 Andarium 自己的分區 round trip（匯入 → Path T 組裝）做成的 unsigned proof。Release 版會拒收 proof（`scripts/check-embedded-artifacts.py`），所以 proof 只能放在 Debug 版。這份 proof 不含任何第三方韌體。
 
 - bundle ID 是正式版加上 `.proof`，名稱是「Firmarium Proof」。它是另一個 app，有自己的資料，不會動到正式版的 VM。【事實】proof 只能在全新的 guest instance 上啟動（`Andarium/scripts/stage-system-image.py` 的說明）。
-- 【推測】免費 Apple ID 同時裝兩個 app，會用掉 3 個名額中的 2 個。
+- 【使用者提供】目前只剩 1 個簽名名額，所以只裝正式版 IPA，不裝 proof IPA。【事實】正式版（Release）就能開在 app 裡匯入的系統：runtime 不擋 unsigned proof，只要求它在全新的虛擬機器上開機（`AndariumCore/Instance.swift`），所以 proof IPA 不是必要的。
 - 【事實】proof 的 release ID 和上游的 AOT 不同，所以 AOT 不會啟用，全部走 engine（`darwin/cpu/arm64/aot/aot_runtime.cpp` 的 `select`）。【推測】開機會比正式版慢。
 - 安裝與操作步驟同 Gate 0；要回傳的東西也一樣，另外要記下 app 顯示的系統版本（應以 `unsigned-proof-firmarium-` 開頭）。
 
