@@ -9,8 +9,11 @@ write a release directory the launchers boot (tools/boot_android.py
 base release's init_boot, recovery, vendor and odm partitions and takes system,
 and system_ext and product where the bundle has them, from the bundle. A
 partition the bundle lacks comes from the base release (--missing andarium)
-or is an empty EROFS file system (--missing empty, for a GSI that carries them
-inside system).
+or is an empty EROFS file system (--missing empty). One the bundle's system
+carries inside itself (the system partition's `carries`, a GSI's
+/system/system_ext and /system/product) is not mounted: init_boot's fstab
+loses its line, so the system's own copy is the one in use, and its slot holds
+an empty EROFS.
 
 The disk is assembled by android/lineage-24/tools/ubd-disk.py with the
 release's own disk policy. The release manifest says it is an unsigned proof
@@ -22,7 +25,8 @@ init_boot) mounts system, system_ext and product as EROFS only. When the
 bundle gives one of them as ext4, init_boot is rebuilt with an ext4 entry
 right after that partition's EROFS entry: first-stage init tries adjacent
 entries of one mount point in order. The base's Magisk root files are made
-from its own init_boot, so such a release carries none (root is off).
+from its own init_boot, so such a release carries none (root is off). The
+same holds when the fstab loses the line of a partition the system carries.
 """
 
 from __future__ import annotations
@@ -113,12 +117,16 @@ def cpio_replace(archive: bytes, name: str, transform) -> bytes:
     return bytes(out)
 
 
-def add_ext4_fstab_entries(fstab: bytes, partitions: list[str]) -> bytes:
+def patch_fstab(fstab: bytes, partitions: list[str], dropped: list[str] = ()) -> bytes:
+    """Add an ext4 entry after the EROFS one of each of PARTITIONS, and take out
+    the entries of DROPPED."""
     lines = fstab.decode().splitlines()
     out = []
     for line in lines:
-        out.append(line)
         fields = line.split()
+        if len(fields) >= 2 and any(fields[:2] == [f"/dev/block/by-name/{n}", f"/{n}"] for n in dropped):
+            continue
+        out.append(line)
         for name in partitions:
             if len(fields) >= 3 and fields[0] == f"/dev/block/by-name/{name}" and fields[2] == "erofs":
                 out.append(" ".join([fields[0], fields[1], "ext4", "ro", *fields[4:]]))
@@ -129,10 +137,11 @@ def add_ext4_fstab_entries(fstab: bytes, partitions: list[str]) -> bytes:
     return ("\n".join(out) + "\n").encode()
 
 
-def patch_init_boot(source: Path, destination: Path, partitions: list[str]) -> None:
+def patch_init_boot(source: Path, destination: Path, partitions: list[str], dropped: list[str] = ()) -> None:
     """Rebuild a kernel-less boot image (header version 4) whose ramdisk's
-    first-stage fstab also mounts PARTITIONS as ext4. The boot signature
-    section is dropped (the guest does not verify boot images)."""
+    first-stage fstab also mounts PARTITIONS as ext4 and no longer mounts
+    DROPPED. The boot signature section is dropped (the guest does not verify
+    boot images)."""
     image = source.read_bytes()
     if image[:8] != b"ANDROID!" or struct.unpack_from("<I", image, 40)[0] != 4:
         raise ReleaseError("the base init_boot is not a boot image of header version 4")
@@ -142,7 +151,7 @@ def patch_init_boot(source: Path, destination: Path, partitions: list[str]) -> N
     ramdisk = image[4096:4096 + ramdisk_size]
     if ramdisk[:6] not in (b"070701", b"070702"):
         raise ReleaseError("init_boot's ramdisk is compressed; only an uncompressed one is patched")
-    patched = cpio_replace(ramdisk, FSTAB, lambda data: add_ext4_fstab_entries(data, partitions))
+    patched = cpio_replace(ramdisk, FSTAB, lambda data: patch_fstab(data, partitions, dropped))
     header = bytearray(image[:4096])
     struct.pack_into("<I", header, 12, len(patched))
     struct.pack_into("<I", header, 1580, 0)  # boot_signature_size
@@ -227,6 +236,8 @@ def build(args: argparse.Namespace) -> Path:
     chosen: dict[str, str] = {}
     overrides: list[str] = []
     ext4: list[str] = []
+    dropped: list[str] = []
+    carried = bundle_parts["system"].get("carries") or []
     try:
         disk = base / "guest/system.img"
         for name in BASE_PARTITIONS:
@@ -243,15 +254,24 @@ def build(args: argparse.Namespace) -> Path:
                     raise ReleaseError(f"the bundle's {name} holds no file system")
                 overrides.append(f"{name}={source}")
                 chosen[name] = f"bundle ({fs})"
+            elif name in carried:
+                # Never mounted: its slot holds an empty file system.
+                target = work / f"empty-{name}.img"
+                empty_erofs(target)
+                overrides.append(f"{name}={target}")
+                dropped.append(name)
+                chosen[name] = "inside system"
             elif name != "system" and args.missing == "empty":
                 target = work / f"empty-{name}.img"
                 empty_erofs(target)
                 overrides.append(f"{name}={target}")
                 chosen[name] = "empty"
-        if ext4:
-            patch_init_boot(images / "init_boot.img", work / "init_boot-ext4.img", ext4)
-            overrides.append(f"init_boot={work / 'init_boot-ext4.img'}")
-            chosen["init_boot"] = "base, fstab with ext4 " + ", ".join(ext4)
+        if ext4 or dropped:
+            patch_init_boot(images / "init_boot.img", work / "init_boot-fstab.img", ext4, dropped)
+            overrides.append(f"init_boot={work / 'init_boot-fstab.img'}")
+            changes = ([f"with ext4 {', '.join(ext4)}"] if ext4 else []) + (
+                [f"without {', '.join(dropped)}"] if dropped else [])
+            chosen["init_boot"] = "base, fstab " + " and ".join(changes)
         guest = work / "guest"
         command = [sys.executable, "-B", str(UBD_DISK), "assemble", "--policy", str(DISK_POLICY),
                    "--images-dir", str(images), "--output-dir", str(guest)]
@@ -262,7 +282,8 @@ def build(args: argparse.Namespace) -> Path:
             raise ReleaseError(f"ubd-disk.py assemble failed: {result.stderr.strip() or result.stdout.strip()}")
 
         staged = work / "release"
-        ignored = ["guest", "release-manifest.json"] + (["root"] if ext4 else [])
+        patched = bool(ext4 or dropped)
+        ignored = ["guest", "release-manifest.json"] + (["root"] if patched else [])
         shutil.copytree(base, staged, ignore=shutil.ignore_patterns(*ignored), copy_function=shutil.copy2)
         (staged / "guest").mkdir()
         os.replace(guest / "system.img", staged / "guest/system.img")
@@ -289,7 +310,7 @@ def build(args: argparse.Namespace) -> Path:
             out_android["sdk"] = android["sdk"]
         for key in ("build_id", "product"):
             out_android.pop(key, None)
-        if ext4:
+        if patched:
             # The base's Magisk files are made from its own init_boot.
             out.pop("root", None)
             out["inventory"] = [item for item in out.get("inventory", [])

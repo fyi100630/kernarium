@@ -41,7 +41,9 @@ own partial output on failure):
     security patch, ABIs, Treble, dynamic partitions, system-as-root;
   - `path`: `suggested` (`T`, `L`, `unsupported` or `unknown`) and `reasons`;
   - `partitions`: name, file, bytes, SHA-256 and file system (`ext4`,
-    `erofs`, `boot-image` or `none`) of each image placed;
+    `erofs`, `boot-image` or `none`) of each image placed; a system-as-root
+    `system` also has `carries`, the partitions it holds inside itself (a
+    GSI's `/system/system_ext` and `/system/product`);
   - `skipped_partitions`: partitions the firmware has that a guest does not
     use (modem, bootloader, userdata and the like);
   - `start_plan`: the init services (argv, classes, user, oneshot, disabled,
@@ -63,8 +65,10 @@ A Path T release is an Andarium release directory whose system disk takes
 Guest Bundle, and keeps the base release's `init_boot`, `recovery`, `vendor`
 and `odm`. Its manifest says `acceptance: unsigned-proof`, so only a developer
 build stages it, on a fresh guest instance. An ext4 partition gets an ext4
-line after its EROFS line in `init_boot`'s first-stage fstab, and the release
-then carries no Magisk root files.
+line after its EROFS line in `init_boot`'s first-stage fstab. A partition the
+bundle lacks and its system `carries` loses its fstab line instead, so the
+system's own copy is used, and its slot holds an empty EROFS. A release with
+a changed `init_boot` carries no Magisk root files.
 
 Two implementations write the same bytes, which
 `firmarium/importer/tests/test_path_t.py` checks:

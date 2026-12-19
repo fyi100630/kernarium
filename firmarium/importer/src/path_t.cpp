@@ -278,12 +278,19 @@ std::vector<std::string> fields(std::string_view line)
 	return out;
 }
 
-std::string addExt4FstabEntries(std::string_view fstab, const std::vector<std::string> &partitions)
+// An ext4 entry after the EROFS one of each of PARTITIONS, and no entry of
+// DROPPED.
+std::string patchFstab(std::string_view fstab, const std::vector<std::string> &partitions,
+	const std::vector<std::string> &dropped)
 {
 	std::vector<std::string> out;
 	for (const auto line : splitLines(fstab)) {
-		out.emplace_back(line);
 		const auto f = fields(line);
+		if (f.size() >= 2 && std::any_of(dropped.begin(), dropped.end(), [&](const std::string &name) {
+			    return f[0] == "/dev/block/by-name/" + name && f[1] == "/" + name;
+		    }))
+			continue;
+		out.emplace_back(line);
 		for (const auto &name : partitions) {
 			if (f.size() >= 3 && f[0] == "/dev/block/by-name/" + name && f[2] == "erofs") {
 				std::string entry = f[0] + " " + f[1] + " ext4 ro";
@@ -334,7 +341,7 @@ std::uint32_t cpioField(const std::vector<std::byte> &archive, std::size_t at)
 }
 
 std::vector<std::byte> cpioReplaceFstab(const std::vector<std::byte> &archive,
-	const std::vector<std::string> &partitions)
+	const std::vector<std::string> &partitions, const std::vector<std::string> &dropped)
 {
 	std::vector<std::byte> out;
 	out.reserve(archive.size() + 4096);
@@ -367,8 +374,8 @@ std::vector<std::byte> cpioReplaceFstab(const std::vector<std::byte> &archive,
 		std::vector<std::byte> data(archive.begin() + static_cast<std::ptrdiff_t>(dataAt),
 			archive.begin() + static_cast<std::ptrdiff_t>(dataAt + size));
 		if (name == fstabPath) {
-			const std::string patched = addExt4FstabEntries(
-				std::string_view(reinterpret_cast<const char *>(data.data()), data.size()), partitions);
+			const std::string patched = patchFstab(
+				std::string_view(reinterpret_cast<const char *>(data.data()), data.size()), partitions, dropped);
 			data.assign(reinterpret_cast<const std::byte *>(patched.data()),
 				reinterpret_cast<const std::byte *>(patched.data() + patched.size()));
 			char hex[9];
@@ -391,8 +398,10 @@ std::vector<std::byte> cpioReplaceFstab(const std::vector<std::byte> &archive,
 }
 
 // A kernel-less boot image (header version 4) whose ramdisk's first-stage
-// fstab also mounts PARTITIONS as ext4, without its boot signature.
-std::vector<std::byte> patchInitBoot(const Reader &source, const std::vector<std::string> &partitions)
+// fstab also mounts PARTITIONS as ext4 and no longer mounts DROPPED, without
+// its boot signature.
+std::vector<std::byte> patchInitBoot(const Reader &source, const std::vector<std::string> &partitions,
+	const std::vector<std::string> &dropped)
 {
 	if (source.size() < 4096)
 		fail(ErrorKind::corrupt, "the base init_boot is not a boot image of header version 4");
@@ -408,7 +417,7 @@ std::vector<std::byte> patchInitBoot(const Reader &source, const std::vector<std
 	if (ramdisk.size() < 6 || (std::memcmp(ramdisk.data(), "070701", 6) != 0 &&
 					  std::memcmp(ramdisk.data(), "070702", 6) != 0))
 		fail(ErrorKind::unsupported, "init_boot's ramdisk is compressed; only an uncompressed one is patched");
-	const auto patched = cpioReplaceFstab(ramdisk, partitions);
+	const auto patched = cpioReplaceFstab(ramdisk, partitions, dropped);
 	std::vector<std::byte> out(header);
 	put32(out.data() + 12, static_cast<std::uint32_t>(patched.size()));
 	put32(out.data() + 1580, 0); // boot_signature_size
@@ -798,6 +807,13 @@ PathTResult assemblePathT(const fs::path &bundleIn, const fs::path &baseIn, cons
 		std::vector<std::unique_ptr<Reader>> readers;
 		json::Object chosen;
 		std::vector<std::string> ext4;
+		std::vector<std::string> dropped;
+		// The partitions the bundle's system carries inside itself (a GSI's).
+		std::vector<std::string> carried;
+		if (const json::Value *list = json::find(*bundlePart("system"), "carries"); list != nullptr && json::array(*list))
+			for (const auto &item : *json::array(*list))
+				if (const std::string *name = json::string(item))
+					carried.push_back(*name);
 		for (Entry &entry : entries) {
 			if (entry.start + entry.imageBytes > baseDisk.size())
 				fail(ErrorKind::truncated, "system.img ends inside a partition");
@@ -822,6 +838,13 @@ PathTResult assemblePathT(const fs::path &bundleIn, const fs::path &baseIn, cons
 				entry.source = readers.back().get();
 				entry.imageBytes = readers.back()->size();
 				json::set(chosen, std::string(name), "bundle (" + filesystem + ")");
+			} else if (std::find(carried.begin(), carried.end(), name) != carried.end()) {
+				// Never mounted: its slot holds an empty file system.
+				readers.push_back(std::make_unique<MemoryReader>(emptyErofs(), "empty-" + std::string(name)));
+				entry.source = readers.back().get();
+				entry.imageBytes = readers.back()->size();
+				dropped.emplace_back(name);
+				json::set(chosen, std::string(name), "inside system");
 			} else if (name != "system" && options.emptyMissing) {
 				readers.push_back(std::make_unique<MemoryReader>(emptyErofs(), "empty-" + std::string(name)));
 				entry.source = readers.back().get();
@@ -829,20 +852,30 @@ PathTResult assemblePathT(const fs::path &bundleIn, const fs::path &baseIn, cons
 				json::set(chosen, std::string(name), "empty");
 			}
 		}
-		if (!ext4.empty()) {
+		const bool patched = !ext4.empty() || !dropped.empty();
+		if (patched) {
 			Entry &initBoot = entryNamed("init_boot");
-			readers.push_back(std::make_unique<MemoryReader>(patchInitBoot(*initBoot.source, ext4), "init_boot-ext4"));
+			readers.push_back(std::make_unique<MemoryReader>(
+				patchInitBoot(*initBoot.source, ext4, dropped), "init_boot-fstab"));
 			initBoot.source = readers.back().get();
 			initBoot.imageBytes = readers.back()->size();
-			std::string names;
-			for (const auto &name : ext4)
-				names += (names.empty() ? "" : ", ") + name;
-			json::set(chosen, "init_boot", "base, fstab with ext4 " + names);
+			const auto joined = [](const std::vector<std::string> &names) {
+				std::string text;
+				for (const auto &name : names)
+					text += (text.empty() ? "" : ", ") + name;
+				return text;
+			};
+			std::string changes;
+			if (!ext4.empty())
+				changes = "with ext4 " + joined(ext4);
+			if (!dropped.empty())
+				changes += (changes.empty() ? "" : " and ") + std::string("without ") + joined(dropped);
+			json::set(chosen, "init_boot", "base, fstab " + changes);
 		}
 
 		const fs::path staged = work / "release";
 		std::vector<std::string> skip{"guest", "release-manifest.json"};
-		if (!ext4.empty())
+		if (patched)
 			skip.emplace_back("root");
 		log(options, "copying the base release");
 		copyTree(base, staged, skip, options.reserveBytes);
@@ -916,7 +949,7 @@ PathTResult assemblePathT(const fs::path &bundleIn, const fs::path &baseIn, cons
 			json::set(*outAndroid, "sdk", get(android, "sdk"));
 		json::erase(*outAndroid, "build_id");
 		json::erase(*outAndroid, "product");
-		if (!ext4.empty()) {
+		if (patched) {
 			json::erase(out, "root");
 			json::Array kept;
 			if (const json::Value *inventory = json::find(out, "inventory"); inventory != nullptr && json::array(*inventory))

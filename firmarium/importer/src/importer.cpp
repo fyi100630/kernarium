@@ -487,6 +487,8 @@ private:
 					continue;
 				if (name == "system") {
 					systemAsRoot = fs->resolve("/system/build.prop").has_value();
+					if (systemAsRoot)
+						json::set(*json::object(partitions.back()), "carries", carriedPartitions(*fs));
 					readProps(*fs, {"/system/build.prop", "/build.prop"}, systemProps);
 					readRcDirectory(*fs, systemAsRoot ? "/system/etc/init" : "/etc/init", "system:", rc);
 					if (systemAsRoot) {
@@ -567,6 +569,34 @@ private:
 		w.write(std::as_bytes(std::span(text.data(), text.size())));
 		w.finish(text.size());
 		return manifestPath;
+	}
+
+	// The partitions a system-as-root image carries inside itself: a GSI's
+	// /system/system_ext and /system/product are directories with files
+	// (its /system_ext and /product link to them), where a system built for
+	// separate partitions has links there instead.
+	static json::Array carriedPartitions(const FileSystem &fs)
+	{
+		json::Array carried;
+		const auto system = fs.resolve("/system");
+		if (!system)
+			return carried;
+		const auto entries = fs.list(*system);
+		for (const char *name : {"system_ext", "product"}) {
+			for (const DirEntry &entry : entries) {
+				if (entry.name != name)
+					continue;
+				if (fs.info(entry.node).type != NodeType::directory)
+					break;
+				for (const DirEntry &child : fs.list(entry.node))
+					if (child.name != "." && child.name != "..") {
+						carried.push_back(std::string(name));
+						break;
+					}
+				break;
+			}
+		}
+		return carried;
 	}
 
 	void readRamdisk(std::vector<std::byte> &ramdisk, const std::string &partition, InitRc &rc)

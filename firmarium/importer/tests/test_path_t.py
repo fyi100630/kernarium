@@ -9,7 +9,9 @@ take the bundle's system and the base's vendor, verify against the policy,
 and carry an unsigned-proof manifest; an ext4 system, a bundle without
 system and an existing output are refused; --missing empty puts an empty
 EROFS where the bundle has no product; an ext4 system gets init_boot's
-first-stage fstab an ext4 entry after its EROFS one, and no root files.
+first-stage fstab an ext4 entry after its EROFS one, and no root files; a
+system that carries system_ext and product (a GSI) gets their fstab lines
+taken out and empty slots.
 Every release is assembled again by firmarium-path-t, the native assembler
 the application runs, which must write the same files byte for byte (but
 the manifest's directory_name) and refuse what the tool refuses.
@@ -48,6 +50,8 @@ def erofs(path: Path, files: dict[str, str]) -> None:
 
 
 FSTAB = ("/dev/block/by-name/system /system erofs ro wait,first_stage_mount\n"
+         "/dev/block/by-name/system_ext /system_ext erofs ro wait,first_stage_mount\n"
+         "/dev/block/by-name/product /product erofs ro wait,first_stage_mount\n"
          "/dev/block/by-name/vendor /vendor erofs ro wait,first_stage_mount\n")
 
 
@@ -221,6 +225,34 @@ def main() -> int:
         assert not (ext4_out / "root").exists(), "an ext4 release carries no Magisk root files"
         assert "root" not in json.loads((ext4_out / "release-manifest.json").read_text())
         print("ok ext4 system")
+
+        # A GSI: its system carries system_ext and product. Neither is mounted
+        # (init_boot's fstab loses their lines) and their slots are empty.
+        gsi_bundle = work / "bundle-gsi"
+        shutil.copytree(bundle, gsi_bundle)
+        gsi = json.loads((gsi_bundle / "bundle.json").read_text())
+        gsi["partitions"][0]["carries"] = ["system_ext", "product"]
+        (gsi_bundle / "bundle.json").write_text(json.dumps(gsi))
+        gsi_out = work / "release-gsi"
+        result = run(sys.executable, "-B", TOOL, "--bundle", gsi_bundle, "--base", base, "--output", gsi_out)
+        assert result.returncode == 0, result.stderr
+        same_as_native(args.native_tool, ["--bundle", gsi_bundle, "--base", base, "--output", gsi_out], gsi_out)
+        disk, layout = gsi_out / "guest/system.img", gsi_out / "guest/partition-layout.json"
+        fstab = ramdisk_file(partition_bytes(disk, layout, "init_boot"),
+                             "first_stage_ramdisk/system/etc/fstab.uml").decode().splitlines()
+        assert fstab == ["/dev/block/by-name/system /system erofs ro wait,first_stage_mount",
+                         "/dev/block/by-name/vendor /vendor erofs ro wait,first_stage_mount"], fstab
+        for name in ("system_ext", "product"):
+            slot = work / f"gsi-{name}.img"
+            slot.write_bytes(partition_bytes(disk, layout, name))
+            assert len(slot.read_bytes()) == 4096, name
+            listing = run(args.fs_tool, "ls", slot, "/")
+            assert listing.returncode == 0 and listing.stdout.strip() == "", (name, listing.stdout)
+        summary = json.loads((gsi_out / "firmarium-path-t.json").read_text())
+        assert summary["partitions"]["product"] == "inside system", summary
+        assert summary["partitions"]["init_boot"] == "base, fstab without system_ext, product", summary
+        assert not (gsi_out / "root").exists()
+        print("ok GSI carrying system_ext and product")
         refused = run(sys.executable, "-B", TOOL, "--bundle", bundle, "--base", base, "--output", out)
         assert refused.returncode == 1 and "already exists" in refused.stderr, refused.stderr
         refused = run(args.native_tool, "--bundle", bundle, "--base", base, "--output", out)

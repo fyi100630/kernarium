@@ -3,6 +3,7 @@
 """Fixture test of the importer against images that host tools build.
 
 A synthetic system tree (build.prop, init rc files, files of many sizes,
+/system/system_ext carried inside and /system/product linked out,
 symbolic links, a large directory) is packed as ext4 (extents), ext2 (block
 maps) and EROFS in every compression mode the host's mkfs.erofs offers.
 firmarium-fs must read every file back unchanged. Then firmarium-import must
@@ -68,6 +69,12 @@ def make_tree(root: Path) -> dict[str, bytes]:
     os.symlink("../lib64/random3.so", root / "system/bin/link-relative")
     os.symlink("/system/etc/large.txt", root / "system/bin/link-absolute")
     os.symlink("system/etc", root / "etc")
+    # As a GSI, system carries system_ext (/system_ext links into it); as a
+    # system built for a separate partition, it links /system/product out.
+    put("/system/system_ext/etc/build.prop", b"ro.system_ext.build.version.sdk=37\n")
+    os.symlink("/system/system_ext", root / "system_ext")
+    (root / "product").mkdir()
+    os.symlink("/product", root / "system/product")
     return files
 
 
@@ -141,6 +148,8 @@ def check_bundle(manifest: dict, bundle: Path, expected: dict[str, Path], label:
     assert android["release"] == "17" and android["sdk"] == 37, f"{label}: {android}"
     assert android["model"] == "Fixture" and android["system_as_root"], f"{label}: {android}"
     assert "arm64-v8a" in android["abis"], label
+    if "system" in expected:
+        assert placed["system"].get("carries") == ["system_ext"], f"{label}: carries {placed['system'].get('carries')}"
     services = {s["name"] for s in manifest["start_plan"]["services"]}
     assert {"ueventd", "zygote"} <= services, f"{label}: services {services}"
     assert not (bundle / ".work").exists(), f"{label}: scratch left behind"
