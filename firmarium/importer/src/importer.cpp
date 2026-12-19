@@ -193,10 +193,19 @@ private:
 			return false;
 		}
 		std::string slot;
-		const std::string partition = partitionName(name, &slot);
+		std::string partition = partitionName(name, &slot);
 		if (!wantedPartitions.count(partition)) {
-			skipped_.insert(partition);
-			return false;
+			// A GSI ships as one image named after the build
+			// ("Evox-12.4-GSI_treble_arm64-ab-...img.xz"): an image of
+			// another name whose files are an Android system is the system,
+			// when nothing else is.
+			if (placed_.count("system") || !holdsSystem(reader)) {
+				skipped_.insert(partition);
+				return false;
+			}
+			note(name + " holds an Android system");
+			partition = "system";
+			slot.clear();
 		}
 		if (slot == "b" && placed_.count(partition))
 			return false;
@@ -412,6 +421,23 @@ private:
 		const fsys::path out = temp(prefix);
 		applyTransferList(std::string(bytes::asText(list)), decoded ? *decoded : raw, out, options_.reserveBytes);
 		classifyFile(out, prefix + ".img", 1);
+	}
+
+	// Whether READER is a file system with an Android system's files: a
+	// system-as-root image's /system/build.prop, or an older system's
+	// /build.prop beside /framework.
+	static bool holdsSystem(const Reader &reader)
+	{
+		try {
+			const std::unique_ptr<FileSystem> fs = openFileSystem(reader);
+			if (!fs)
+				return false;
+			if (fs->resolve("/system/build.prop") && fs->resolve("/system/framework"))
+				return true;
+			return fs->resolve("/build.prop") && fs->resolve("/framework");
+		} catch (const ImportError &) {
+			return false;
+		}
 	}
 
 	void place(const Reader &reader, const std::string &partition, const std::string &filesystem,

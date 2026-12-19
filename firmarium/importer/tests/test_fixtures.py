@@ -9,7 +9,8 @@ maps) and EROFS in every compression mode the host's mkfs.erofs offers.
 firmarium-fs must read every file back unchanged. Then firmarium-import must
 unwrap the containers firmware ships in: a sparse image in a recovery ZIP, an
 Odin .tar.md5 of lz4 images, a factory .tgz holding an image ZIP, and a
-block-based OTA whose new data is brotli-compressed.
+block-based OTA whose new data is brotli-compressed, and a GSI image named
+after its build.
 
 Exit status 77 when a needed host tool is missing.
 """
@@ -19,6 +20,7 @@ import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import random
 import shutil
@@ -58,6 +60,7 @@ def make_tree(root: Path) -> dict[str, bytes]:
     put("/system/etc/init/zygote.rc", b"service zygote /system/bin/app_process64 -Xzygote\n"
         b"    class main\n    user root\n")
     put("/system/etc/empty", b"")
+    put("/system/framework/framework.jar", b"PK\x05\x06" + bytes(18))
     for n, size in enumerate([1, 511, 4095, 4096, 4097, 65536 + 13, 300000, 2_100_000]):
         put(f"/system/lib64/random{n}.so", rng.randbytes(size))
     text = b"".join(b"line %d of a compressible file\n" % i for i in range(60000))
@@ -278,6 +281,23 @@ def main() -> int:
         m = import_bundle(args.import_tool, gz, work / "b-gz")
         check_bundle(m, work / "b-gz", {"system": ext4}, "gzip image")
         print("ok gzip image")
+
+        # A GSI as builders ship it: one xz-compressed image named after the
+        # build, which the importer tells by its files.
+        gsi = work / "Fixture-1.0-GSI_treble_arm64-ab-20261201.img.xz"
+        with ext4.open("rb") as src, lzma.open(gsi, "wb", preset=0) as dst:
+            shutil.copyfileobj(src, dst)
+        m = import_bundle(args.import_tool, gsi, work / "b-gsi")
+        check_bundle(m, work / "b-gsi", {"system": ext4}, "GSI named after its build")
+        print("ok GSI named after its build")
+
+        # An image of another name that holds no system is still refused.
+        other = work / "cust.img"
+        other.write_bytes(vendor.read_bytes())
+        refused = subprocess.run([args.import_tool, "--quiet", str(other), str(work / "b-cust")],
+                                 capture_output=True, text=True, timeout=300)
+        assert refused.returncode == 16, (refused.returncode, refused.stderr)
+        print("ok image without a system")
 
         # Error handling: a truncated sparse image and a ZIP cut short.
         cut = work / "cut.img"
